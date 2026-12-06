@@ -151,6 +151,14 @@ ok "...and the output of --list is the same" "$ao" "$bo"
 ok "...with nothing on standard error" "" "$be"
 chmod 600 "$STATE"/tree/gone-* 2>/dev/null
 
+t "collect: a readable tree file of a session with no running pane is not in the stream"
+fresh; add_states 2; mkdir -p "$STATE/tree"
+printf 'worker\tpr\tpr-a\tpr\tthe title\n' >"$STATE/tree/orphan-sid"
+printf '%s\tworking\torphan-sid\t%s\t\t\t\n' "$NOW" "$PROJ" >"$STATE/77.tsv"   # a record that names it, but no live pane 77
+collected=$(bash -c 'SELF=$1; L=${SELF%/*}/lib/tagents; . "$L/core.sh"; for f in "$L"/*.sh; do case $f in */core.sh) ;; *) . "$f" ;; esac; done; collect' _ "$TA" 2>/dev/null)
+ok "...no Y line, and nothing the file holds anywhere" "0 0" "$(printf '%s\n' "$collected" | grep -c "^Y$TAB") $(printf '%s\n' "$collected" | grep -c 'pr-a\|the title')"
+rm -f "$STATE/77.tsv" "$STATE/tree/orphan-sid"
+
 t "--counts: the config is read once per process"
 # One hostname belongs to list itself (its own host column); the overlay lookup
 # in cfg_overlay is the other, and only that one is the config's.
