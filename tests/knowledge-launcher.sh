@@ -295,7 +295,7 @@ OLDLAUNCHER
   stop_scratch_daemons
 
   # --- the serve and nc arrangement of a launcher whose probe failed: its last two lines over the wrapper ----
-  # A machine meets this first: the plugin cache keeps the old launcher until the plugin updates, and the wrapper is rewritten at the next `tagents update`. The two commands are those of 9af0ac1:plugins/okb/scripts/okb-mcp, verbatim; `serve` now reaches the Rust daemon and `nc -U` connects to it.
+  # A machine meets this first: the plugin cache keeps the old launcher until the plugin updates, and the wrapper is rewritten at the next `tagents update`. The two commands are those of 9af0ac1:plugins/okb/bin/okb-mcp, verbatim; `serve` now reaches the Rust daemon and `nc -U` connects to it.
   cat > "$TMP/oldnc-launcher" <<'OLD'
 sock=$(okb serve 2>/dev/null) && [ -S "$sock" ] && command -v nc >/dev/null 2>&1 && exec nc -U "$sock"
 exec okb mcp
