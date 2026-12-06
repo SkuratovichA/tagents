@@ -142,6 +142,15 @@ fresh; a=$(starts awk --list); settle --list; a=$(starts awk --list)
 fresh; mkdir -p "$STATE/tree"; for i in $(seq 1 200); do printf 'main\tpr\tpr\t\n' >"$STATE/tree/sid-$i"; done; settle --list; b=$(starts awk --list)
 ok "200 tree files start as many awk as none" "$a" "$b"
 
+t "--list: tree files of no running session are not opened, and say nothing"
+fresh; add_states 2; settle --list; a=$(starts awk --list); ao=$("$TA" --list 2>/dev/null | sed -E 's/[0-9]+:[0-9][0-9]/T/')
+fresh; add_states 2; mkdir -p "$STATE/tree"; for i in $(seq 1 200); do printf 'worker\tpr\tpr-a\tpr\ttitle\n' >"$STATE/tree/gone-$i"; chmod 000 "$STATE/tree/gone-$i"; done
+settle --list; b=$(starts awk --list); bo=$("$TA" --list 2>/dev/null | sed -E 's/[0-9]+:[0-9][0-9]/T/'); be=$("$TA" --list 2>&1 >/dev/null)
+ok "200 unreadable tree files of no session start as many awk as none" "$a" "$b"
+ok "...and the output of --list is the same" "$ao" "$bo"
+ok "...with nothing on standard error" "" "$be"
+chmod 600 "$STATE"/tree/gone-* 2>/dev/null
+
 t "--counts: the config is read once per process"
 # One hostname belongs to list itself (its own host column); the overlay lookup
 # in cfg_overlay is the other, and only that one is the config's.
