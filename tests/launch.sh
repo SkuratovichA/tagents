@@ -676,6 +676,10 @@ ok "...and the first project is as it was" "$PJBEFORE" "$(cat "$PJF")"
 run project new "$PJ" tatest-proj >/dev/null 2>"$OUT/p2d.err"; rc4=$?
 ok "a name that is a plain tmux session is refused" 1 "$rc4"
 ok "...and no record was added" "$PJBEFORE" "$(cat "$PJF")"
+run project new "$PJ" -x >/dev/null 2>"$OUT/p2e.err"; rc5=$?
+ok "a name that starts with a dash is refused" 1 "$rc5"
+has "...with a reason" "dash" "$(cat "$OUT/p2e.err")"
+ok "...and no session and no record were made" "$nsess $PJBEFORE" "$(tm list-sessions -F x | wc -l | tr -d ' ') $(cat "$PJF")"
 run project new "$ROOT/no-such-dir" nodir >/dev/null 2>&1
 ok "a directory that does not exist is refused, and leaves no record" "$PJBEFORE" "$(cat "$PJF")"
 
@@ -841,6 +845,7 @@ ok "D4 a typed directory wins over a row under it" "$D4" "$(home_of d4proj)"
 before=$(wc -l <"$PJF" | tr -d ' '); wins=$(tm list-windows -a | wc -l | tr -d ' ')
 dialog "no/such/zqwdir" "d5proj"
 ok "D5 a typed text that is nothing exits 1" 1 "$rc"
+has "D5 ...and the refusal names what was typed" "no/such/zqwdir is not a directory" "$(tm show-messages 2>/dev/null)"
 ok "D5 ...adds no line to projects.tsv and opens no window" "$before $wins" "$(wc -l <"$PJF" | tr -d ' ') $(tm list-windows -a | wc -l | tr -d ' ')"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

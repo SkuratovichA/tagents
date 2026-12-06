@@ -129,7 +129,8 @@ stays worth reacting to.
                           directory's own name by default) whose first window is
                           the project's main chat, started in DIR and named NAME,
                           on the account the rules pick or PROFILE. NAME is
-                          letters, digits, - and _, at most 40; one that is a
+                          letters, digits, - and _, at most 40, not starting with
+                          a dash; one that is a
                           project or a tmux session already is refused, and when
                           the dashboard's own session has it the project's is
                           NAME-p. Exits 0 done, 1 refused, 2 when the rules say

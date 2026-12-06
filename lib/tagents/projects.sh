@@ -88,6 +88,7 @@ project_new() {  # <dir> [name] [profile]
   [ -n "$name" ] || name=$(basename "$home" | LC_ALL=C tr -c 'A-Za-z0-9_\n-' '-' | cut -c1-$PROJECT_NAME_MAX)
   case $name in
     ""|*[!A-Za-z0-9_-]*) project_refuse "tagents: a project name is letters, digits, - and _ only: \"$name\""; return 1 ;;
+    -*) project_refuse "tagents: a project name does not start with a dash: \"$name\""; return 1 ;;
   esac
   [ "${#name}" -le "$PROJECT_NAME_MAX" ] || { project_refuse "tagents: a project name is at most $PROJECT_NAME_MAX characters"; return 1; }
   [ -z "$(project_get "$name")" ] || { project_refuse "tagents: $name is a project already"; return 1; }
@@ -199,7 +200,8 @@ ask_project() {  # <the row's directory>
   [ -n "$dir" ] || dir=$sel
   [ -n "$dir" ] || dir=$query
   [ -n "$dir" ] || return 0
-  dir=$(abs_dir "$(cfg_expand_dir "$dir")") || { notice "tagents: $dir is not a directory"; return 1; }
+  typed=$dir
+  dir=$(abs_dir "$(cfg_expand_dir "$dir")") || { notice "tagents: $typed is not a directory"; return 1; }
   printf '\033[1mnew project in %s\033[0m\n' "$(tilde_of "$dir")"
   printf '\033[90ma name (letters, digits, - and _) · empty line is %s\033[0m\n' "$(basename "$dir")"
   # shellcheck disable=SC2162

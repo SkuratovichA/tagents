@@ -16,7 +16,7 @@ A tmux session made a project: it has a name, a home directory and a main chat t
 
 #### Scenario: The name
 - **WHEN** no name is given
-- **THEN** the directory's own name is used, and a name is letters, digits, `-` and `_`, at most 40 characters
+- **THEN** the directory's own name is used, and a name is letters, digits, `-` and `_`, at most 40 characters, and does not start with `-`
 
 #### Scenario: A name that is taken
 - **WHEN** the name is already a project or a plain tmux session
