@@ -125,6 +125,7 @@ closed = "ctrl-y"
 # tree = "ctrl-t"     # tree or flat
 # order = "ctrl-o"    # rows by your last message, or back in window order
 # collapse = "ctrl-f" # the list as a narrow column, or wide again (cockpit)
+# project = "alt-n"   # new project: a directory, a name and a main chat in a session of its own
 # preview = "ctrl-v"  # the preview in a window of its own
 # refresh = "ctrl-l"  # refresh now
 # columns = "ctrl-w"  # show or hide columns

@@ -124,6 +124,24 @@ stays worth reacting to.
                           like any new window, unless --detach. Exactly two words
                           after the flag, exit 2 otherwise. Prints the new pane and
                           where it is, TAB-separated
+  tagents project new [--detach] DIR [NAME] [PROFILE]
+                          make DIR a project: a tmux session named NAME (the
+                          directory's own name by default) whose first window is
+                          the project's main chat, started in DIR and named NAME,
+                          on the account the rules pick or PROFILE. NAME is
+                          letters, digits, - and _, at most 40, not starting with
+                          a dash; one that is a
+                          project or a tmux session already is refused, and when
+                          the dashboard's own session has it the project's is
+                          NAME-p. Exits 0 done, 1 refused, 2 when the rules say
+                          "ask" and nobody can be asked. Prints NAME, the pane
+                          and where it is, TAB-separated
+  tagents project forget NAME
+                          drop the record of a project whose session is gone;
+                          the session, its transcripts and its saved directory
+                          stay. Refused while the session is up
+  tagents project list    the projects, one line each; a line of projects.tsv
+                          with other than four fields is named on stderr
   tagents --profile-for DIR [SESSION]
                           which account those rules pick, without launching
                           anything. Prints a profile name or "ask"; exits 1
@@ -192,6 +210,8 @@ a --flag (and `update` and `setup`) and is matched first, so nothing can be
 shadowed by forwarding.
 
 Agents are grouped into a tree by tmux session: a header names the session and its rows are that session's windows, whichever directory their panes are in. Every tmux session is a group, whether or not a chat has ever run in it. A window with no chat in it is a dimmed row, the cockpit's own session is never a group, and a closed session with no window sits under `no window`. Groups sort by name; urgency only decides whether a group is open or closed. A header shows the session's path when the list is wide enough, in the normal colour when it is the default directory saved for the session with ctrl-d and dim when it is the one tmux reports. ctrl-t (or TA_FLAT=1) switches to one flat list in tmux window order, sessions by name, or with ctrl-o ordered by when you last typed into each chat.
+
+A PROJECT is a tmux session with a name, a home directory and a main chat (tagents project new, or alt-n in the list). Its group is headed by the project's name, and the main chat is the first row, marked ◆, in either order; enter on the header opens it. The main chat is started with TA_ROLE=main, TA_PROJECT and TA_ADDR in its environment, which the hook files under tree/<session id> so that /clear, a resume and a resurrect bring it back as the main chat. A project whose session is gone keeps one dim header: enter starts the main chat again (resumed when its transcript is still there), the kill key forgets the project. A plain tmux session is a group exactly as before.
 
 Claude sessions have no names of their own, so each row shows that session's terminal title (what /rename sets) until you name it with ctrl-r. Names are keyed by session id, so they survive resuming and the pane being moved.
 
@@ -400,6 +420,7 @@ Keys inside the dashboard:
   ctrl-a             open a plain SHELL in a new window of the session of the group the cursor is in, on an agent row, a dimmed row and a group header alike (a session that holds no chat included). It starts in the row's directory, else the session's own, else home; nothing is asked. The window is created detached and then selected like any row. ctrl-a is the prefix of some tmux configurations, which would swallow it: `keys: {shell: ...}` moves it
   ctrl-r             name this agent; an empty name goes back to its title (F2 does the same, for keyboards that have an F-row; set TA_RENAME_KEY to move it somewhere else — or keys.rename in the config, like any other key here)
   ctrl-d             set the directory new agents of this session start in, and save it. The dialog takes a path (~ and relative names work), `.` for the directory of the row under the cursor, `-` to forget it, an empty line to cancel. With one saved, ctrl-n and ctrl-p on any row of that session start the agent exactly there, with no lift to the repository root; with none saved, or when it is gone from disk, they work as above. `tagents --new`, `--window`, ctrl-a and the MCP tools do not read it, and neither does a resumed chat. It is kept by session name (state dir, session-dirs.tsv), so a renamed session loses it. A row whose pane is gone, and a headless row, belong to no session and only say so
+  alt-n              make a new PROJECT: pick a directory from the chats the list knows or type one, give it a name, and its main chat starts in a session of its own
   ctrl-u             break a joined chat out into a window of its own, in its home session (in the session it is in when that session is gone). On a chat that is not joined it only says so
   ctrl-x             kill this agent: hang up its Claude and close its pane,
                      and its window with it when that was the pane's window.

@@ -111,11 +111,15 @@ profile_args() {  # <profile>
 # the default account, stated explicitly.
 agent_cmd() {  # <profile> <new|resume> [sid]
   local prof=${1:-} what=${2:-new} sid=${3:-}
-  local cdir="" cdset=0 cmd="" args="" pre="" k v out
+  local cdir="" cdset=0 cmd="" args="" pre="" k v out rolepre="" name=""
+
+  # A chat that belongs to a project is started with its place in the environment, and a new one with its name; a restart passes the role again and never a name.
+  [ -z "$LAUNCH_ROLE" ] || rolepre="TA_ROLE=$LAUNCH_ROLE TA_PROJECT=$LAUNCH_PROJECT TA_ADDR=$LAUNCH_ADDR"
+  [ "$what" = resume ] || [ -z "$LAUNCH_NAME" ] || name=" -n $LAUNCH_NAME"
 
   if [ -z "$prof" ]; then
-    if [ "$what" = resume ]; then printf '%s %s' "$RESUME_CMD" "$sid"
-    else printf '%s' "$NEW_CMD"; fi
+    if [ "$what" = resume ]; then printf '%s%s %s' "${rolepre:+env $rolepre }" "$RESUME_CMD" "$sid"
+    else printf '%s%s%s' "${rolepre:+env $rolepre }" "$NEW_CMD" "$name"; fi
     return 0
   fi
 
@@ -146,6 +150,7 @@ agent_cmd() {  # <profile> <new|resume> [sid]
 
   pre='env -u CLAUDE_CONFIG_DIR'
   [ "$cdset" = 1 ] && [ -n "$cdir" ] && pre="$pre CLAUDE_CONFIG_DIR=$(cfg_quote "$cdir")"
+  [ -z "$rolepre" ] || pre="$pre $rolepre"
   case $prof in
     dir:*) ;;
     *)
@@ -171,7 +176,7 @@ agent_cmd() {  # <profile> <new|resume> [sid]
       args=$(profile_args "$prof")
       out="$cmd${args:+ $args}"
     fi
-    printf '%s %s' "$pre" "$out"
+    printf '%s %s%s' "$pre" "$out" "$name"
   fi
 }
 

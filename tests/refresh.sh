@@ -711,9 +711,11 @@ act 13 ': >"$RF_STATE/.order-recent"'
 act 14 'printf "work\t/tmp\n" >"$RF_STATE/session-dirs.tsv"'
 act 15 'mkdir -p "$RF_STATE/ratelimit"; printf "1\t40\t9\t\t\n" >"$RF_STATE/ratelimit/default.tsv"'
 act 16 'printf "sid-a\tproj-123\n" >"$RF_STATE/tags.tsv"'
-go 17
-ok "state file, s- file, origins, labels, cols, .flat, sub, model, prompt, config, overlay, the order marker, the saved session directories, the rate-limit record and the tags each reload on their own wake, and the wake after is quiet" \
-   "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16" "$(reloads)"
+act 17 'printf "pr\t/tmp\ttatest-pr\t\n" >"$RF_STATE/projects.tsv"'
+act 18 'mkdir -p "$RF_STATE/tree"; printf "main\tpr\tpr\t\n" >"$RF_STATE/tree/sid-m"'
+go 19
+ok "state file, s- file, origins, labels, cols, .flat, sub, model, prompt, config, overlay, the order marker, the saved session directories, the rate-limit record, the tags, the projects and the tree files each reload on their own wake, and the wake after is quiet" \
+   "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18" "$(reloads)"
 rm -f "$OVLF"
 unset TA_HOST
 

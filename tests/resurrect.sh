@@ -82,7 +82,7 @@ mkdir -p "$ROOT/cfg-p" "$HOME/.claude"
 cat >"$BIN/claude" <<'EOF'
 #!/bin/bash
 out="$TA_STUB_OUT/${TMUX_PANE#%}.out"
-{ printf 'CFG=%s\n' "${CLAUDE_CONFIG_DIR-<unset>}"; printf 'ARGS=%s\n' "$*"; printf 'PWD=%s\n' "$PWD"; } >"$out"
+{ printf 'CFG=%s\n' "${CLAUDE_CONFIG_DIR-<unset>}"; printf 'ARGS=%s\n' "$*"; printf 'PWD=%s\n' "$PWD"; printf 'ROLE=%s\n' "${TA_ROLE-<unset>}"; printf 'PROJECT=%s\n' "${TA_PROJECT-<unset>}"; } >"$out"
 sid=""; prev=""; for a in "$@"; do [ "$prev" = --resume ] && sid=$a; prev=$a; done
 [ -n "$sid" ] || sid="sid-${TMUX_PANE#%}"
 [ -n "${TA_STUB_NOREC:-}" ] ||
@@ -413,6 +413,8 @@ SOCK=$(tm display -p '#{socket_path}' 2>/dev/null)
 mkdir -p "$ROOT/cfg-p/projects/x"
 : >"$ROOT/cfg-p/projects/x/$SID1.jsonl"
 transcript "$SID2"
+# R1: chat 1 was the main chat of a project; its tree file is what the hook wrote when it started.
+mkdir -p "$STATE/tree"; printf 'main\tproj\tproj\t\n' >"$STATE/tree/$SID1"
 
 out=$(run --resurrect); rc=$?
 ok "--resurrect succeeds" 0 "$rc"
@@ -424,10 +426,12 @@ has "chat 1: its model"         "--model claude-opus-5-5"  "$(field ARGS "$f1")"
 has "chat 1: its effort"        "--effort high"            "$(field ARGS "$f1")"
 ok  "chat 1: its login"         "$ROOT/cfg-p"              "$(field CFG "$f1")"
 ok  "chat 1: its directory"     "$PERS"                    "$(field PWD "$f1")"
+ok  "R1 chat 1: still the main chat of its project" "main proj" "$(field ROLE "$f1") $(field PROJECT "$f1")"
 f2=$(outof "$B2"); ok "chat 2 is running in its own pane" 0 "$?"
 has "chat 2: its conversation"  "--resume $SID2"           "$(field ARGS "$f2")"
 ok  "chat 2: the default login" "<unset>"                  "$(field CFG "$f2")"
 ok  "chat 2: its directory"     "$NOR"                     "$(field PWD "$f2")"
+ok  "R1 chat 2: no role, a plain chat stays plain" "<unset>" "$(field ROLE "$f2")"
 hasnt "chat 2: no model was recorded, none is passed" "--model" "$(field ARGS "$f2")"
 ok "no window added in tatest-proj"  2 "$(nwin tatest-proj)"
 ok "no window added in tatest-other" 2 "$(nwin tatest-other)"

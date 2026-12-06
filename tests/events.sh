@@ -825,5 +825,34 @@ for tool in Agent Task; do
   ok "...and the subagent's next event puts it back" "working|$tool" "$(rec_state)|$(rec_detail)"
 done
 
+t "t1. a main chat's first event files its place in the tree under its session id"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "tree/sid-1 is main, project, address and no parent" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...one line" 1 "$(wc -l <"$S/tree/sid-1" 2>/dev/null | tr -d ' ')"
+ok "...the pane record still has seven fields" 7 "$(nf "$S/7.tsv")"
+ok "...no temp file is left in tree/" 0 "$(ls -A "$S/tree" 2>/dev/null | grep -c '^\.')"
+
+t "t2. /clear changes the session id in the same pane: the new id is filed and the first stays"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-2"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "tree/sid-2 is written" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-2" 2>/dev/null)"
+ok "tree/sid-1 is kept" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...the pane record is still seven fields" 7 "$(nf "$S/7.tsv")"
+
+t "t3. a headless session and a child write nothing under tree/ whatever their environment says"
+fresh "$S"
+printf '%s' "$(payload Stop)" |
+  env -u TMUX_PANE PATH="$SHIM:$PATH" TMUX="$DEAD" TA_STATE_DIR="$S" TA_ROLE=main TA_PROJECT=p TA_ADDR=p sh "$HOOK" >/dev/null 2>&1
+ok "headless: no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+kid "" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "child: no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+
+t "t4. a chat without TA_ROLE leaves no tree/ directory"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_PROJECT=p TA_ADDR=p
+run_hook "$HOOK" "$S" "$(payload Stop)"
+ok "no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+ok "...the record is written all the same" 7 "$(nf "$S/7.tsv")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

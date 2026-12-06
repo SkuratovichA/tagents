@@ -831,6 +831,14 @@ elif printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
      "$now" "$state" "$sid" "$cwd" "$transcript" "${detail:-}" \
      "${CLAUDE_CONFIG_DIR:-}" >"$tmpf" 2>/dev/null; then
   mv -f "$tmpf" "$dir/$key.tsv" 2>/dev/null || rm -f "$tmpf"
+  # A CHAT THAT tagents STARTED WITH A PLACE IN A PROJECT says so in its environment (TA_ROLE, TA_PROJECT, TA_ADDR, TA_PARENT), and the first event of each session id files it as $dir/tree/<sid>: role, project, address, parent's address, one line. The process outlives /clear, which changes the session id, so the next id gets its own file and nothing is moved; the file stays when the chat is closed, which is what a resume reads. Only here, on the pane branch: a child or a headless `claude -p` inherits these variables from the chat that ran it and is not that chat. The pane record above keeps its seven fields.
+  if [ -n "${TA_ROLE:-}" ] && [ -n "$sid" ] && [ ! -e "$dir/tree/$sid" ]; then
+    case $sid in */*) ;; *)
+      mkdir -p "$dir/tree" 2>/dev/null &&
+        printf '%s\t%s\t%s\t%s\n' "$TA_ROLE" "${TA_PROJECT:-}" "${TA_ADDR:-}" "${TA_PARENT:-}" >"$dir/tree/.$sid.$$" 2>/dev/null &&
+        { mv -f "$dir/tree/.$sid.$$" "$dir/tree/$sid" 2>/dev/null || rm -f "$dir/tree/.$sid.$$"; } ;;
+    esac
+  fi
 fi
 
 # Nothing to mirror the state onto without a pane; the dashboard reads the file,

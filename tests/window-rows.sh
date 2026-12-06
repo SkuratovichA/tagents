@@ -1467,5 +1467,86 @@ sdset tatest-sd1
 to tatest-work; tm kill-session -t =tatest-sd1; tm kill-session -t "=$S2"; tm kill-session -t =tatest-sd1x
 rm -f "$WRSTATE"/"${PSD#%}".tsv "$WRSTATE"/"${P2#%}".tsv "$WRSTATE"/"${PX#%}".tsv "$WRSTATE"/"${POWN#%}".tsv
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+t "PL1 a project's group: the name heads it, the main chat is the first row with a diamond, in both orders"
+PJF="$WRSTATE/projects.tsv"; rm -f "$PJF"
+plain() {  # <group> — the list with one group left out: a header and its rows, to compare what is not the project
+  lst | awk -F'\t' -v g="$1" '{ t = $2; gsub(/\033\[[0-9;]*m/, "", t)
+    if (index(t, "\342\226\276")) { n = substr(t, index(t, "\342\226\276") + 4); sub(/  .*$/, "", n); skip = (n == g) }
+    if (!skip) print $0 }' | sed -E 's/ [0-9]+:[0-9][0-9]  / AGE  /; s/ [0-9]+h[0-9][0-9]  / AGE  /'   # the age column moves with the clock
+}
+newsess tatest-pl1
+mkchat tatest-pl1 other; PLO=$LASTPANE
+mkchat tatest-pl1 mainc; PLM=$LASTPANE; PLMS=$LASTSID
+mkdir -p "$WRSTATE/tree" "$WRSTATE/prompt"
+printf 'main\tpl1\tpl1\t\n' >"$WRSTATE/tree/$PLMS"
+# the other chat was typed into last, so without a main chat it would be first in the recent order
+printf '%s\n' "$(( $(date +%s) - 60 ))" >"$WRSTATE/prompt/${PLM#%}"; printf '%s\n' "$(date +%s)" >"$WRSTATE/prompt/${PLO#%}"
+PLAIN_BEFORE=$(plain tatest-pl1)
+printf 'pl1\t%s\ttatest-pl1\t\n' "$REPO" >"$PJF"; ring
+has "PL1 the header reads the project's name" "pl1" "$(hdrs)"
+hasnt "PL1 ...and not the session's" "tatest-pl1" "$(hdrs)"
+ok "PL1 the main chat is the first row" "$PLM" "$(rows_of pl1 | awk '{ print $1 }')"
+has "PL1 ...and carries the diamond" "◆" "$(line_of "$PLM")"
+hasnt "PL1 ...which no other row has" "◆" "$(line_of "$PLO")"
+ok "PL1 enter on the header is the main chat" "$PLM" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 pl1") { print $1; exit }')"
+touch "$WRSTATE/.order-recent"
+ok "PL1 the main chat is first in the recent order too" "$PLM" "$(rows_of pl1 | awk '{ print $1 }')"
+ok "PL1 ...and the header stands in for it" "$PLM" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 pl1") { print $1; exit }')"
+rm -f "$WRSTATE/.order-recent"
+ok "PL2 no change elsewhere: the rest of the list is byte for byte as without the file" "$PLAIN_BEFORE" "$(plain pl1)"
+rm -f "$PJF"; ring
+ok "PL2 ...and the plain session is a plain group again" "$PLAIN_BEFORE" "$(plain tatest-pl1)"
+
+t "PL3 an empty project: one dim header; enter starts the main chat, the kill key forgets it, anything else changes nothing"
+printf 'pl3\t%s\ttatest-pl3\t\n' "$REPO" >"$PJF"; ring
+has "PL3 one header named after the project" "pl3" "$(hdrs)"
+ok "PL3 its key is p:pl3" "p:pl3" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 pl3") { print $1; exit }')"
+ok "PL3 dim" "yes" "$(lst | awk -F'\t' 'index($2, "\033[90m\342\226\276 pl3") == 1 { f = 1 } END { print f ? "yes" : "no" }')"
+: >"$RESUMED"; nsb=$(tm list-sessions -F x | wc -l | tr -d ' ')
+TA_NEW_CMD="$BIN/rec" act other "p:pl3" "" "" "" ""; rc=$?
+ok "PL3 any other verb exits 0" 0 "$rc"
+ok "PL3 ...and creates nothing" "$nsb" "$(tm list-sessions -F x | wc -l | tr -d ' ')"
+ok "PL3 ...and leaves the record" "1" "$(grep -c '^pl3' "$PJF")"
+TA_NEW_CMD="$BIN/rec" act open "p:pl3" "" "" "" ""; rc=$?; settle 0.8
+ok "PL3 enter exits 0" 0 "$rc"
+ok "PL3 ...the session is back" yes "$(tm has-session -t =tatest-pl3 2>/dev/null && echo yes || echo no)"
+has "PL3 ...with a main chat named after the project" "-n pl3" "$(cat "$RESUMED")"
+tm kill-session -t =tatest-pl3 2>/dev/null
+printf 'pl3b\t%s\ttatest-pl3b\t\n' "$REPO" >>"$PJF"; ring
+act kill "p:pl3b" "" "" "" ""; rc=$?
+ok "PL3 the kill key exits 0" 0 "$rc"
+ok "PL3 ...and the record is gone, the other is not" "1 0" "$(grep -c '^pl3'"$TAB" "$PJF") $(grep -c '^pl3b' "$PJF")"
+rm -f "$PJF"; ring
+
+t "PL4 two windows in a project's session, the current one not the main chat: enter on the header selects the main chat"
+newsess tatest-pl4
+mkchat tatest-pl4 mainc; P4M=$LASTPANE; P4MS=$LASTSID; P4MW=$LASTWIN
+mkchat tatest-pl4 other; P4OW=$LASTWIN
+printf 'main\tpl4\tpl4\t\n' >"$WRSTATE/tree/$P4MS"
+printf 'pl4\t%s\ttatest-pl4\t\n' "$REPO" >"$PJF"; ring
+tm select-window -t "$P4OW"; to tatest-pl4
+act open "$P4M" working "$P4MS" "$REPO" "▾ pl4"
+ok "PL4 the main chat's window is the one selected" "$P4MW" "$(tm display -p -t =tatest-pl4: '#{window_id}')"
+to tatest-work; rm -f "$PJF"; ring
+
+t "PL5 a line of projects.tsv with three fields: every other group is drawn, project list names the line"
+newsess tatest-pl5
+printf 'bad\t%s\ttatest-pl5\n' "$REPO" >"$PJF"; ring
+has "PL5 the other groups are drawn" "tatest-l-work" "$(hdrs)"
+has "PL5 the session of the bad line is a plain group" "tatest-pl5" "$(hdrs)"
+perr=$(run project list 2>&1 >/dev/null)
+has "PL5 project list names the line on stderr" "bad" "$perr"
+rm -f "$PJF"; ring
+
+t "PL6 the dashboard's own session is still no group, with a project recorded under its name"
+tm new-session -d -s tatest-pl6 -x 200 -y 50 -c "$REPO" "exec sleep 600"; tm set -t =tatest-pl6: @tagents_cockpit 1
+printf 'pl6\t%s\ttatest-pl6\t\n' "$REPO" >"$PJF"; ring
+hasnt "PL6 no group named after the project" "pl6" "$(hdrs)"
+hasnt "PL6 ...nor after the session" "tatest-pl6" "$(hdrs)"
+hasnt "PL6 ...and no empty-project row" "p:pl6" "$(keys)"
+tm kill-session -t =tatest-pl6 2>/dev/null; tm kill-session -t =tatest-pl5 2>/dev/null; tm kill-session -t =tatest-pl4 2>/dev/null; tm kill-session -t =tatest-pl1 2>/dev/null
+rm -f "$PJF"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

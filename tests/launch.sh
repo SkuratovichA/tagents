@@ -57,6 +57,7 @@ trap 'tmux -L "$S" kill-server >/dev/null 2>&1
       rm -rf "$ROOT"' EXIT INT TERM
 
 pass=0; fail=0
+TAB=$'\t'
 ok()   { if [ "$2" = "$3" ]; then pass=$((pass+1)); printf '  ok   %s\n' "$1"
          else fail=$((fail+1)); printf '  FAIL %s\n       expected: %s\n       actual:   %s\n' "$1" "$2" "$3"; fi; }
 has()  { case "$3" in *"$2"*) pass=$((pass+1)); printf '  ok   %s\n' "$1" ;;
@@ -83,6 +84,9 @@ out="$TA_STUB_OUT/$(printf '%s' "${TMUX_PANE#%}").out"
   printf 'CFG=%s\n' "${CLAUDE_CONFIG_DIR-<unset>}"
   printf 'ARGS=%s\n' "$*"
   printf 'PWD=%s\n' "$PWD"
+  printf 'TA_ROLE=%s\n' "${TA_ROLE-<unset>}"
+  printf 'TA_PROJECT=%s\n' "${TA_PROJECT-<unset>}"
+  printf 'TA_ADDR=%s\n' "${TA_ADDR-<unset>}"
 } >"$out"
 sleep 600
 EOF
@@ -100,6 +104,9 @@ args = "--dangerously-skip-permissions"
 config_dir = "~/.claude-personal"
 
 [claude.profiles.work]
+
+[claude.profiles.pt]
+config_dir = "$ROOT/cfg-pt"
 
 [[claude.rules]]
 dir = "$ROOT/personal"
@@ -629,6 +636,217 @@ ok "a detached start through a symlink succeeds" 0 "$rc"
 ok "...in the physical directory" "$RELD" "$(tm display -p -t "$lpane" '#{pane_current_path}' 2>/dev/null)"
 ok "...in the session that owns the physical directory" tatest-plain "$(tm display -p -t "$lpane" '#{session_name}' 2>/dev/null)"
 tm kill-session -t '=tatest-plain:' >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+t "P1. project new: a session, a main chat in exactly the directory, a record"
+# ---------------------------------------------------------------------------
+PJ="$ROOT/personal/repo/packages/app"; mkdir -p "$PJ"
+PJF="$STATE/projects.tsv"
+clear_out
+pline=$(run project new "$PJ" 2>"$OUT/p1.err"); prc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+pn=${f##*/}; pn=%${pn%.out}
+ok "exit 0" 0 "$prc"
+ok "it starts in that directory and not at the repository root" "$PJ" "$(field PWD "$f")"
+has "the chat is named after the project" "-n app" "$(field ARGS "$f")"
+ok "role" main "$(field TA_ROLE "$f")"
+ok "project" app "$(field TA_PROJECT "$f")"
+ok "address" app "$(field TA_ADDR "$f")"
+ok "a tmux session of that name exists" yes "$(tm has-session -t =app 2>/dev/null && echo yes || echo no)"
+ok "the record is name, home, session, profile" "app${TAB}$PJ${TAB}app${TAB}personal" "$(cat "$PJF" 2>/dev/null)"
+ok "the session's default directory is the home" "app${TAB}$PJ" "$(grep '^app'"$TAB" "$STATE/session-dirs.tsv" 2>/dev/null)"
+ok "stdout is the name, the pane and where it is" \
+   "app${TAB}$pn${TAB}app:$(tm display -p -t "$pn" '#{window_index}' 2>/dev/null)" "$pline"
+
+# ---------------------------------------------------------------------------
+t "P2. project new: names"
+# ---------------------------------------------------------------------------
+PJBEFORE=$(cat "$PJF")
+nsess=$(tm list-sessions -F x | wc -l | tr -d ' ')
+long=$(printf 'n%.0s' $(seq 1 41))
+run project new "$PJ" 'bad name' >/dev/null 2>"$OUT/p2a.err"; rc1=$?
+run project new "$PJ" "$long" >/dev/null 2>"$OUT/p2b.err"; rc2=$?
+ok "a name with a space is refused" 1 "$rc1"
+ok "a name of 41 characters is refused" 1 "$rc2"
+ok "...and nothing was created" "$nsess $PJBEFORE" "$(tm list-sessions -F x | wc -l | tr -d ' ') $(cat "$PJF")"
+run project new "$PJ" app >/dev/null 2>"$OUT/p2c.err"; rc3=$?
+ok "a name that is a project already is refused" 1 "$rc3"
+has "...with the reason" "app" "$(cat "$OUT/p2c.err")"
+ok "...and the first project is as it was" "$PJBEFORE" "$(cat "$PJF")"
+run project new "$PJ" tatest-proj >/dev/null 2>"$OUT/p2d.err"; rc4=$?
+ok "a name that is a plain tmux session is refused" 1 "$rc4"
+ok "...and no record was added" "$PJBEFORE" "$(cat "$PJF")"
+run project new "$PJ" -x >/dev/null 2>"$OUT/p2e.err"; rc5=$?
+ok "a name that starts with a dash is refused" 1 "$rc5"
+has "...with a reason" "dash" "$(cat "$OUT/p2e.err")"
+ok "...and no session and no record were made" "$nsess $PJBEFORE" "$(tm list-sessions -F x | wc -l | tr -d ' ') $(cat "$PJF")"
+run project new "$ROOT/no-such-dir" nodir >/dev/null 2>&1
+ok "a directory that does not exist is refused, and leaves no record" "$PJBEFORE" "$(cat "$PJF")"
+
+# ---------------------------------------------------------------------------
+t "P3. project new: profiles"
+# ---------------------------------------------------------------------------
+clear_out
+run project new "$NOR" p3a work >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "an explicit profile starts the chat on its account" "<unset>" "$(field CFG "$f")"
+ok "...and the record names it" "p3a${TAB}$NOR${TAB}p3a${TAB}work" "$(grep '^p3a'"$TAB" "$PJF")"
+nsess=$(tm list-sessions -F x | wc -l | tr -d ' ')
+run project new "$NOR" p3b personl >/dev/null 2>"$OUT/p3b.err"; rc=$?
+ok "an unknown profile is refused" 1 "$rc"
+ok "...before any session exists" "$nsess no" "$(tm list-sessions -F x | wc -l | tr -d ' ') $(tm has-session -t =p3b 2>/dev/null && echo yes || echo no)"
+run project new "$NOR" p3c >/dev/null 2>"$OUT/p3c.err"; rc=$?
+ok "a rule that says ask, with nobody to ask, exits 2" 2 "$rc"
+ok "...and creates nothing" "$nsess no" "$(tm list-sessions -F x | wc -l | tr -d ' ') $(tm has-session -t =p3c 2>/dev/null && echo yes || echo no)"
+ok "...and leaves no record" 0 "$(grep -c '^p3[bc]'"$TAB" "$PJF")"
+
+# ---------------------------------------------------------------------------
+t "P4. a project named like the dashboard's own session"
+# ---------------------------------------------------------------------------
+tm new-session -d -s cockx -c "$NOR" 'sleep 600'
+tm set -t '=cockx:' @tagents_cockpit 1 >/dev/null 2>&1
+clear_out
+run project new "$PJ" cockx >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "exit 0" 0 "$rc"
+ok "the session is cockx-p" yes "$(tm has-session -t =cockx-p 2>/dev/null && echo yes || echo no)"
+ok "the record's third field says so" "cockx-p" "$(awk -F"$TAB" '$1 == "cockx" { print $3 }' "$PJF")"
+ok "the address is the project's name" cockx "$(field TA_ADDR "$f")"
+tm kill-session -t =cockx-p >/dev/null 2>&1; tm kill-session -t =cockx >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+t "P5. a directory with a space and a letter outside ASCII"
+# ---------------------------------------------------------------------------
+PJ5="$ROOT/personal/repo/pa th é"; mkdir -p "$PJ5"
+clear_out
+pline=$(run project new "$PJ5" p5 2>/dev/null); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+pn=${f##*/}; pn=%${pn%.out}
+ok "exit 0" 0 "$rc"
+ok "it starts there" "$PJ5" "$(field PWD "$f")"
+ok "role and address" "main p5" "$(field TA_ROLE "$f") $(field TA_ADDR "$f")"
+ok "the record holds the directory whole" "p5${TAB}$PJ5${TAB}p5${TAB}personal" "$(grep '^p5'"$TAB" "$PJF")"
+ok "stdout names the pane" "p5${TAB}$pn${TAB}p5:$(tm display -p -t "$pn" '#{window_index}' 2>/dev/null)" "$pline"
+
+# ---------------------------------------------------------------------------
+t "P6. a restart passes the role again, and no -n"
+# ---------------------------------------------------------------------------
+mkdir -p "$STATE/tree"
+printf 'main\tapp\tapp\t\n' >"$STATE/tree/sid-main-1"
+clear_out
+RP6=$(tm new-window -d -t tatest-proj: -P -F '#{pane_id}' -c "$PERS" 2>/dev/null)
+sleep 0.3
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" done "sid-main-1" "$PJ" "" "closed" "$HOME/.claude-personal" >"$STATE/${RP6#%}.tsv"
+run --act open "$RP6" dead sid-main-1 "$PJ"
+f=$(waitout) || { echo "  FAIL nothing resumed"; fail=$((fail+1)); f=/dev/null; }
+has "a resume of that session" "--resume sid-main-1" "$(field ARGS "$f")"
+hasnt "...without a new name" "-n " "$(field ARGS "$f")"
+ok "...as the main chat again" "main app app" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_ADDR "$f")"
+clear_out
+RP6b=$(tm new-window -d -t tatest-proj: -P -F '#{pane_id}' -c "$PERS" 2>/dev/null)
+sleep 0.3
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" done "sid-plain-1" "$PERS" "" "closed" "$HOME/.claude-personal" >"$STATE/${RP6b#%}.tsv"
+run --act open "$RP6b" dead sid-plain-1 "$PERS"
+f=$(waitout) || { echo "  FAIL nothing resumed"; fail=$((fail+1)); f=/dev/null; }
+ok "a chat with no tree file is resumed without a role" "<unset>" "$(field TA_ROLE "$f")"
+
+# ---------------------------------------------------------------------------
+t "P7. a project whose session is gone: enter brings the main chat back"
+# ---------------------------------------------------------------------------
+PJ7="$ROOT/personal/repo/p7"; mkdir -p "$PJ7"
+run project new "$PJ7" p7 pt >/dev/null 2>&1
+sleep 0.5
+tm kill-session -t =p7 >/dev/null 2>&1
+# a transcript of a main chat of p7 on the project's account, and its tree file
+mkdir -p "$ROOT/cfg-pt/projects/x"; : >"$ROOT/cfg-pt/projects/x/sid-p7-1.jsonl"
+printf 'main\tp7\tp7\t\n' >"$STATE/tree/sid-p7-1"
+clear_out
+run --act open "p:p7" "" "" "" >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "exit 0" 0 "$rc"
+ok "the session is back" yes "$(tm has-session -t =p7 2>/dev/null && echo yes || echo no)"
+has "the chat is a resume of its last session" "--resume sid-p7-1" "$(field ARGS "$f")"
+ok "...as the main chat" "main p7 p7" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_ADDR "$f")"
+ok "...in the home" "$PJ7" "$(field PWD "$f")"
+# no transcript: a new main chat under the same name
+tm kill-session -t =p7 >/dev/null 2>&1
+rm -f "$ROOT/cfg-pt/projects/x/sid-p7-1.jsonl"
+clear_out
+run --act open "p:p7" "" "" "" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+has "with no transcript the chat is new and named" "-n p7" "$(field ARGS "$f")"
+hasnt "...and not a resume" "--resume" "$(field ARGS "$f")"
+# the home directory gone
+tm kill-session -t =p7 >/dev/null 2>&1
+mv "$PJ7" "$PJ7.gone"
+clear_out
+run --act open "p:p7" "" "" "" >/dev/null 2>"$OUT/p7.err"; rc=$?
+sleep 0.5
+ok "a home that is gone is refused" 1 "$rc"
+ok "...and nothing was created" "no 0" "$(tm has-session -t =p7 2>/dev/null && echo yes || echo no) $(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
+mv "$PJ7.gone" "$PJ7"
+
+# ---------------------------------------------------------------------------
+t "P8. project forget"
+# ---------------------------------------------------------------------------
+PJ8="$ROOT/personal/repo/p8"; mkdir -p "$PJ8"
+run project new "$PJ8" p8 pt >/dev/null 2>&1
+sleep 0.5
+printf 'main\tp8\tp8\t\n' >"$STATE/tree/sid-p8-1"
+mkdir -p "$ROOT/cfg-pt/projects/y"; : >"$ROOT/cfg-pt/projects/y/sid-p8-1.jsonl"
+SDBEFORE=$(cat "$STATE/session-dirs.tsv")
+run project forget p8 >/dev/null 2>"$OUT/p8.err"; rc=$?
+ok "refused while the main chat runs" 1 "$rc"
+ok "...and the record is still there" 1 "$(grep -c '^p8'"$TAB" "$PJF")"
+tm kill-session -t =p8 >/dev/null 2>&1
+run project forget p8 >/dev/null 2>&1; rc=$?
+ok "forgotten once it does not" 0 "$rc"
+ok "...the record is gone" 0 "$(grep -c '^p8'"$TAB" "$PJF")"
+ok "...the session's directory is kept" "$SDBEFORE" "$(cat "$STATE/session-dirs.tsv")"
+ok "...the tree file is kept" yes "$([ -e "$STATE/tree/sid-p8-1" ] && echo yes || echo no)"
+ok "...the transcript is kept" yes "$([ -e "$ROOT/cfg-pt/projects/y/sid-p8-1.jsonl" ] && echo yes || echo no)"
+run project forget nosuch >/dev/null 2>&1; rc=$?
+ok "an unknown project is refused" 1 "$rc"
+run project >/dev/null 2>&1; rc=$?
+ok "a bare word is a usage line and exit 1" 1 "$rc"
+
+# ---------------------------------------------------------------------------
+t "D1-D5. the new-project dialog: a typed path, a picked row, a typed path that is nothing"
+# ---------------------------------------------------------------------------
+# No terminal: fzf runs in its filter mode (the text it is given is the query), and the name line comes on stdin.
+dialog() {  # <query> <name line> — the dialog, and its exit code in $rc
+  env TMUX="$SOCK,0,0" FZF_DEFAULT_OPTS="--filter=$1" bash "$TA" --ask-project "$ROOT" >/dev/null 2>"$OUT/d.err" <<<"$2"; rc=$?
+  sleep 0.5
+}
+home_of() { awk -F"$TAB" -v n="$1" '$1 == n { print $2 }' "$PJF"; }
+D1="$ROOT/personal/d1/fresh/path"; mkdir -p "$D1"
+clear_out
+dialog "$D1" "d1proj"
+ok "D1 a typed path that is in no row makes the project" "$D1" "$(home_of d1proj)"
+f=$(waitout) || f=/dev/null
+ok "D1 ...and its main chat runs there" "$D1" "$(field PWD "$f")"
+D2="$ROOT/personal/d2/dirname"; mkdir -p "$D2"
+dialog "$D2" ""
+ok "D2 an empty name is the directory's own" "$D2" "$(home_of dirname)"
+# A chat whose directory is a row of the list: the main chat of this project.
+D3="$ROOT/personal/d3/zqxrepo"; mkdir -p "$D3"
+run project new "$D3" d3seed >/dev/null 2>&1
+sleep 0.5
+dialog "zqxrepo" "d3proj"
+ok "D3 a typed text that is no directory picks the row it matches" "$D3" "$(home_of d3proj)"
+# A typed directory that has a row under it.
+D4="$ROOT/personal/d4"; mkdir -p "$D4/zqyrepo"
+run project new "$D4/zqyrepo" d4seed >/dev/null 2>&1
+sleep 0.5
+dialog "$D4" "d4proj"
+ok "D4 a typed directory wins over a row under it" "$D4" "$(home_of d4proj)"
+before=$(wc -l <"$PJF" | tr -d ' '); wins=$(tm list-windows -a | wc -l | tr -d ' ')
+dialog "no/such/zqwdir" "d5proj"
+ok "D5 a typed text that is nothing exits 1" 1 "$rc"
+has "D5 ...and the refusal names what was typed" "no/such/zqwdir is not a directory" "$(tm show-messages 2>/dev/null)"
+ok "D5 ...adds no line to projects.tsv and opens no window" "$before $wins" "$(wc -l <"$PJF" | tr -d ' ') $(tm list-windows -a | wc -l | tr -d ' ')"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
