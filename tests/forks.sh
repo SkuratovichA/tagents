@@ -137,6 +137,11 @@ fresh; add_subs 6; settle --list; b=$(starts awk --list)
 ok "6 sub files start as many awk as 2" "$a" "$b"
 
 # ---------------------------------------------------------------------------
+t "--list: awk starts do not grow with the files in tree/"
+fresh; a=$(starts awk --list); settle --list; a=$(starts awk --list)
+fresh; mkdir -p "$STATE/tree"; for i in $(seq 1 200); do printf 'main\tpr\tpr\t\n' >"$STATE/tree/sid-$i"; done; settle --list; b=$(starts awk --list)
+ok "200 tree files start as many awk as none" "$a" "$b"
+
 t "--counts: the config is read once per process"
 # One hostname belongs to list itself (its own host column); the overlay lookup
 # in cfg_overlay is the other, and only that one is the config's.
