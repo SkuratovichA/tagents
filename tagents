@@ -496,7 +496,7 @@ if [ "${1:-}" != -h ] && [ "${1:-}" != --help ]; then
   if [ "${1:-}" != --version ] && [ "${1:-}" != -V ]; then
     for ta_mod in core config accounts usage state names tags columns list \
                   timeline preview actions refresh sidebar follow migrate setup rows closed \
-                  resurrect launch keys cockpit dash; do
+                  resurrect launch projects keys cockpit dash; do
       if [ ! -r "$TA_LIB/$ta_mod.sh" ]; then
         echo "tagents: cannot load $TA_LIB/$ta_mod.sh" >&2
         echo "tagents: this is the entry point of a checkout, not a file to copy alone" >&2
@@ -641,5 +641,6 @@ case "${1:-}" in
   # The two bare verbs the dashboard answers itself, ahead of the forwarding. `update` is the installer, which sits next to the real file and is found the way the modules are; `setup` registers the hooks in Claude Code's settings.json (lib/tagents/setup.sh) and, like every verb here, answers with its own exit code.
   update)        shift; exec sh "${TA_LIB%/lib/tagents}/install.sh" "$@" ;;
   setup)         shift; setup_cmd "$@" ;;
+  project)       shift; project_cmd "$@" ;;
   *)             forward_core "$@" ;;
 esac

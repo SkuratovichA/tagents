@@ -6,6 +6,8 @@
 
 # Set by the entry points of --new and --window when their first word is --detach: the window is made and left where it is, no dialog is opened and nothing is selected or switched to. Reset here so that nothing in the environment can switch it on.
 LAUNCH_DETACH=""
+# What a chat started for a project is given: its role, project and address (the environment it starts with), the name it is started under, and whether its session may be created. Set by projects.sh around one launch and empty otherwise.
+LAUNCH_ROLE=""; LAUNCH_PROJECT=""; LAUNCH_ADDR=""; LAUNCH_NAME=""; LAUNCH_CREATE=""
 
 # Tall enough for the profiles plus the three header lines, the prompt and a
 # little air: a picker that scrolls when it is showing three things reads as
@@ -111,6 +113,7 @@ resume_agent() {  # <pane> <sid> <dir> [after]
 # The restart itself. The fifth argument is the tmux session a NEW window goes in (the group the cursor was in); left out, it is the session of the old pane, else the client's. With the old pane at an idle shell the command is typed into it; otherwise a new detached window is made in that session. A profile question asked in a dialog loses <after> and selects.
 resume_with() {  # <pane> <sid> <dir> <profile> [session] [after]
   local pane=$1 sid=$2 dir=$3 prof=${4:-} sess=${5:-} after=${6:-open_agent} cmd cur newpane
+  tree_env "$sid"
   # A refusal must not become an empty string: the first path below TYPES this into somebody's shell, where `cd "$dir" && ` is a syntax error in their pane.
   cmd=$(agent_cmd "$prof" resume "$sid") || {
     notice "tagents: no claude profile \"$prof\" in $CONFIG_FILE"
@@ -232,7 +235,7 @@ set_session_dir() {  # <pane> <the row's directory>
 # The last resort session does not exist yet (no tmux server running, or none with a session): it is created with the window as its first. Any other name that is gone is a session killed under the caller, and it stays gone.
 new_pane_window() {  # <session> <dir> [cmd]
   local sess=$1 dir=$2 cmd=${3:-}
-  if [ "$sess" = "$LAST_RESORT_SESSION" ] && ! tmux has-session -t "=$sess" 2>/dev/null; then
+  if { [ "$sess" = "$LAST_RESORT_SESSION" ] || [ -n "$LAUNCH_CREATE" ]; } && ! tmux has-session -t "=$sess" 2>/dev/null; then
     tmux new-session -d -s "$sess" -P -F '#{pane_id}' -c "$dir" ${cmd:+-- "$cmd"} 2>/dev/null
   else
     tmux new-window -d -t "=$sess:" -P -F '#{pane_id}' -c "$dir" ${cmd:+-- "$cmd"} 2>/dev/null

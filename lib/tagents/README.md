@@ -35,6 +35,7 @@ others are built on `STATE_DIR` and `TAB`.
 | `closed.sh` | 258 | the sessions that stopped running |
 | `resurrect.sh` | 362 | every chat back where it was after a reboot |
 | `launch.sh` | 226 | starting an agent |
+| `projects.sh` | 171 | a tmux session as a project: its record, its main chat, forgetting it |
 | `keys.sh` | 278 | every key, and where it comes from |
 | `dash.sh` | 264 | the dashboard itself |
 
