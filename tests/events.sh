@@ -828,15 +828,15 @@ done
 t "t1. a main chat's first event files its place in the tree under its session id"
 fresh "$S"
 run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
-ok "tree/sid-1 is main, project, address and no parent" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "tree/sid-1 is main, project, address, no parent and no title" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
 ok "...one line" 1 "$(wc -l <"$S/tree/sid-1" 2>/dev/null | tr -d ' ')"
 ok "...the pane record still has seven fields" 7 "$(nf "$S/7.tsv")"
 ok "...no temp file is left in tree/" 0 "$(ls -A "$S/tree" 2>/dev/null | grep -c '^\.')"
 
 t "t2. /clear changes the session id in the same pane: the new id is filed and the first stays"
 run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-2"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
-ok "tree/sid-2 is written" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-2" 2>/dev/null)"
-ok "tree/sid-1 is kept" "main${TAB}p${TAB}p${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "tree/sid-2 is written" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-2" 2>/dev/null)"
+ok "tree/sid-1 is kept" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
 ok "...the pane record is still seven fields" 7 "$(nf "$S/7.tsv")"
 
 t "t3. a headless session and a child write nothing under tree/ whatever their environment says"
@@ -853,6 +853,15 @@ run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_PROJEC
 run_hook "$HOOK" "$S" "$(payload Stop)"
 ok "no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
 ok "...the record is written all the same" 7 "$(nf "$S/7.tsv")"
+
+t "t5. a chat started by a parent files its parent and its title, the fifth field"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a "TA_TITLE=the title"
+ok "E5 tree/sid-1 is role, project, address, parent and title" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}the title" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a
+ok "E6 without TA_TITLE the line ends in an empty fifth field" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...and has five fields" 5 "$(awk -F"$TAB" '{ print NF }' "$S/tree/sid-1")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

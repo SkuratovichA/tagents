@@ -82,7 +82,7 @@ mkdir -p "$ROOT/cfg-p" "$HOME/.claude"
 cat >"$BIN/claude" <<'EOF'
 #!/bin/bash
 out="$TA_STUB_OUT/${TMUX_PANE#%}.out"
-{ printf 'CFG=%s\n' "${CLAUDE_CONFIG_DIR-<unset>}"; printf 'ARGS=%s\n' "$*"; printf 'PWD=%s\n' "$PWD"; printf 'ROLE=%s\n' "${TA_ROLE-<unset>}"; printf 'PROJECT=%s\n' "${TA_PROJECT-<unset>}"; } >"$out"
+{ printf 'CFG=%s\n' "${CLAUDE_CONFIG_DIR-<unset>}"; printf 'ARGS=%s\n' "$*"; printf 'PWD=%s\n' "$PWD"; printf 'ROLE=%s\n' "${TA_ROLE-<unset>}"; printf 'PROJECT=%s\n' "${TA_PROJECT-<unset>}"; printf 'ADDR=%s\n' "${TA_ADDR-<unset>}"; printf 'PARENT=%s\n' "${TA_PARENT-<unset>}"; printf 'TITLE=%s\n' "${TA_TITLE-<unset>}"; } >"$out"
 sid=""; prev=""; for a in "$@"; do [ "$prev" = --resume ] && sid=$a; prev=$a; done
 [ -n "$sid" ] || sid="sid-${TMUX_PANE#%}"
 [ -n "${TA_STUB_NOREC:-}" ] ||
@@ -483,6 +483,20 @@ pane=$(tm display -p -t tatest-gone:0.0 '#{pane_id}' 2>/dev/null)
 f=$(outof "$pane"); ok "its window 0 runs the chat" 0 "$?"
 has "...resuming its conversation" "--resume sid-gone" "$(field ARGS "$f")"
 ok "...named from the snapshot" Gone "$(tm display -p -t tatest-gone:0 '#{window_name}' 2>/dev/null)"
+
+# ---------------------------------------------------------------------------
+t "8b. a saved worker comes back with its place in the tree"
+# ---------------------------------------------------------------------------
+transcript sid-wk
+printf 'worker\tproj\tproj-sal-fix\tproj-sal\tfix the "toolbar" now\n' >"$STATE/tree/sid-wk"
+arow sid-wk "" 1 tatest-gone 4 0 Wk "" "$NOR" "" "" "" "" >"$SNAP/wk.tsv"
+out=$(run --resurrect --from "$SNAP/wk.tsv")
+pane=$(tm list-windows -t =tatest-gone -F '#{window_index} #{pane_id}' | sort -n | awk 'END { print $2 }')
+f=$(outof "$pane"); ok "R2 the worker runs" 0 "$?"
+has "R2 ...resuming its conversation" "--resume sid-wk" "$(field ARGS "$f")"
+ok "R2 role, project and address" "worker proj proj-sal-fix" "$(field ROLE "$f") $(field PROJECT "$f") $(field ADDR "$f")"
+ok "R2 TA_PARENT and TA_TITLE are in its environment" "proj-sal|fix the \"toolbar\" now" "$(field PARENT "$f")|$(field TITLE "$f")"
+hasnt "R2 ...and it is not given a new name" " -n " "$(field ARGS "$f")"
 
 # ---------------------------------------------------------------------------
 t "9. a conversation whose transcript is gone is skipped"

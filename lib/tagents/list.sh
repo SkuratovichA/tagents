@@ -339,7 +339,9 @@ list() {
       return "\033[90m"
     }
     function nameof(p, s, dir,   n) {
-      n = (s != "" && (s in lab)) ? lab[s] : ((p in lab) ? lab[p] : untitle(title[p]))
+      n = (s != "" && (s in lab)) ? lab[s] : ((p in lab) ? lab[p] : "")
+      if (n == "" && s != "" && (s in ttitle)) n = ttitle[s]
+      if (n == "" && !(s != "" && (s in lab)) && !(p in lab)) n = untitle(title[p])
       # A headless session keeps no terminal title, so the title half above is
       # always empty for one. $TA_LABEL is what whatever started it called it —
       # "ticket-agent" says far more than the basename of a directory.
@@ -358,6 +360,12 @@ list() {
     # is a promise that the parent is on this list at all: a child of an agent
     # that has already gone renders at the top level, exactly as it did before
     # any of this existed.
+    # HOW MANY ROWS ARE ABOVE A CHILD: 1 for a lead under main, 2 for its worker. Capped, so a cycle in under[] ends.
+    function undepth(p,   q, d) {
+      d = 0
+      for (q = p; (q in under) && d < 9; d++) q = under[q]
+      return d
+    }
     function prow(p,   q) {
       q = ""
       if ((p in psid) && psid[p] != "" && (psid[p] in bysid)) q = bysid[psid[p]]
@@ -422,8 +430,8 @@ list() {
     $1=="G" { spath[$2]=($4 != "" ? $4 : $3); ssaved[$2]=($4 != ""); if ($5 != "") pjof[$2]=$5; next }
     # A PROJECT WITH NO SESSION: its name and home, for the one dim header it gets.
     $1=="Q" { nq++; qname[nq]=$2; qhome[nq]=$3; next }
-    # The place of a chat in its project, by session id: role and project name. Only the main chat of the project whose group it is in is told apart.
-    $1=="Y" { trole[$2]=$3; tproj[$2]=$4; next }
+    # The place of a chat in its project, by session id: role, project name, address, the address of the parent and the title. Only a chat of the project whose group it is in is told apart.
+    $1=="Y" { trole[$2]=$3; tproj[$2]=$4; taddr[$2]=$5; tpar[$2]=$6; ttitle[$2]=$7; next }
     $1=="L" { live[$2]=1; next }
     $1=="R" { root[$2]=$3; next }
     $1=="N" { lab[$2]=$3; next }
@@ -501,6 +509,7 @@ list() {
         sn = ((p in alive) && (p in pwin)) ? wsess[pwin[p]] : ""
         gk[p] = (sn != "") ? "s:" sn : "w:"
         rmn[p] = ((p in sid) && sid[p] != "" && (sid[p] in trole) && trole[sid[p]] == "main" && sn != "" && (sn in pjof) && pjof[sn] == tproj[sid[p]]) ? 1 : 0
+        rld[p] = ((p in sid) && sid[p] != "" && (sid[p] in trole) && trole[sid[p]] == "lead" && sn != "" && (sn in pjof) && pjof[sn] == tproj[sid[p]]) ? 1 : 0
       }
 
       # The row names, measured before any row is drawn — the same selection
@@ -526,7 +535,7 @@ list() {
           dir = rdir[p]
         }
         kept[p] = 1
-        l = uclen(nameof(p, (p in sid) ? sid[p] : "", dir)) + (rmn[p] ? 2 : 0)
+        l = uclen(nameof(p, (p in sid) ? sid[p] : "", dir)) + ((rmn[p] || rld[p]) ? 2 : 0)
         if (l > maxnm) maxnm = l
       }
 
@@ -551,6 +560,19 @@ list() {
         a = anc(p)
         if (a != "") { under[p] = a; if ((p in hless) && hlive[p]) livekids[a]++ }
       }
+      # THE TREE OF A PROJECT. A chat hangs under the running row whose address is its parent address, in its own group: a lead under main, a worker under its lead. A worker whose lead is not running moves up one level to the main chat; anything else with no running parent is a row of the group, as it was. The rows of one address are not told apart (the running one is taken first), and a chain that comes back to itself is dropped.
+      for (p in kept) {
+        if (!(p in sid) || !(sid[p] in taddr) || taddr[sid[p]] == "") continue
+        if ((p in alive) && (p in live) && !(taddr[sid[p]] in byaddr)) byaddr[taddr[sid[p]]] = p
+      }
+      for (p in kept) {
+        if ((p in par) || !(p in sid) || !(sid[p] in tpar) || tpar[sid[p]] == "") continue
+        a = (tpar[sid[p]] in byaddr) ? byaddr[tpar[sid[p]]] : ""
+        if (a == "" && trole[sid[p]] == "worker" && (tproj[sid[p]] in byaddr)) a = byaddr[tproj[sid[p]]]
+        if (a != "" && a != p && gk[a] == gk[p]) under[p] = a
+      }
+      for (p in under) if (undepth(p) >= 9) cyc[p] = 1
+      for (p in cyc) delete under[p]
 
       n = 0
       mxctx = 0; mxcost = 0; mxmdl = 0; mxacct = 0; mxloc = 0; mxlocs = 0; mxproj = 0; mxdet = 0
@@ -628,7 +650,7 @@ list() {
 
         n++; rp[n] = p; rs[n] = s; rage[n] = age; rg[n] = grpkey; rr[n] = rootkey
         rdead[n] = (s == "dead") ? 1 : 0
-        ridx[p] = n; rnest[n] = nest; runder[n] = nest ? under[p] : ""
+        ridx[p] = n; rnest[n] = nest ? undepth(p) : 0; runder[n] = nest ? under[p] : ""
         rsid[n] = (p in sid) ? sid[p] : ""
         # ...and the same prefix counts the live children hanging off this row:
         # a session that fanned work out through `claude -p` has it fanned out
@@ -639,6 +661,7 @@ list() {
         # THE MAIN CHAT OF A PROJECT carries a diamond and is the first row of its group, whatever the order; only in the tree, where a group is there to be first in.
         rmain[n] = (grp && rmn[p]) ? 1 : 0
         if (rmain[n]) nm = "◆ " nm
+        else if (grp && rld[p]) nm = "◇ " nm
 
         # Cost columns. ctx is the live context size — the context of the newest
         # main-chain request, which is what decides whether this session should
@@ -750,7 +773,7 @@ list() {
         # session name are several bytes to the character.
         # A compact row is the glyph and the title. fzf shows cols - 3 columns of a line, and the mark the END block puts in front takes one of them, as does the space after the glyph; a child is one column further in.
         if (compact) {
-          rbody[i] = col[s] icon[s] R " " cfit(cnm[i], cols - 6 - (rnest[i] ? 1 : 0))
+          rbody[i] = col[s] icon[s] R " " cfit(cnm[i], cols - 6 - rnest[i])
           continue
         }
         row = sprintf("%s%s%s", col[s], icon[s], R)
@@ -779,7 +802,7 @@ list() {
         # would move every column of every row on screen. So the three columns
         # the second level costs come off this row and no other, and so do the
         # columns the subagent prefix takes in front of the detail.
-        dw = detw - (rnest[i] ? 3 : 0)
+        dw = detw - 3 * rnest[i]
         if (dw < 0) dw = 0
         if (dw) {
           dtl = cdtl[i]
@@ -871,28 +894,32 @@ list() {
       # deterministic tiebreak), then parent before children, then each child by
       # its own closed flag and its own age.
       for (i = 1; i <= n; i++) {
-        fam = rp[i]; kid = 0; sd = rdead[i]; sa = rage[i]; mn = rmain[i]
+        fam = rp[i]; kid = 0; sd = rdead[i]; sa = rage[i]; mn = rmain[i]; pth = ""
         if (byw && !sd) sa = ordkey(rp[i])
         if (rnest[i]) {
           # ...unless the parent was filtered out after all (its record aged
           # past the cutoff, or the same conversation is live elsewhere): then
           # there is no row to hang under and this is an ordinary one.
-          j = ridx[runder[i]]
-          if (j != "") { fam = runder[i]; kid = 1; sd = rdead[j]; mn = rmain[j]; sa = (byw && !sd) ? ordkey(runder[i]) : rage[j] }
+          # The family is the row at the top of the chain, and the path (field 19) is what puts every row right after its own parent and before the next sibling: one fixed-width piece per level, the closed flag, the age and the pane number, so a sibling with children of its own stays in one block. A headless child has no pane number, and two of them fall to the whole line as they always did.
+          for (t = i; rnest[t] && ridx[runder[t]] != "" && kid < 9; kid++) {
+            pth = sprintf("%d%010d%08d", rdead[t], (rage[t] > 0 ? rage[t] : 0), (substr(rp[t], 2) ~ /^[0-9]+$/) ? substr(rp[t], 2) + 0 : 0) pth
+            t = ridx[runder[t]]
+          }
+          if (kid > 0) { fam = rp[t]; sd = rdead[t]; mn = rmain[t]; sa = (byw && !sd) ? ordkey(rp[t]) : rage[t] }
         }
         # Without groups nothing keeps the sessions apart in window order, so the group goes in fields 2 and 15 as in tree mode and the sort keeps each session together, in the order of the names.
-        printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n",
+        printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\n",
                (grp ? (rg[i] == "w:" ? 2 : (gmin[rg[i]] < prio["dead"] ? 0 : 1)) : rdead[i]),
                ((grp || (byw && !sd)) ? rg[i] : ""),
                (mn ? -1 : (sd ? 2 : 0)), sa, rp[i], rbody[i], rs[i], rsid[i], rr[i],
                fam, kid, rdead[i], rage[i],
                ((grp || (byw && !sd)) ? gnum(rg[i]) : 0),
                ((rp[i] in pwin && wshown[pwin[rp[i]]]) ? 1 : 0),
-               (rsid[i] in tg ? tg[rsid[i]] : ""), (rp[i] in pwin ? pwin[rp[i]] : "")
+               (rsid[i] in tg ? tg[rsid[i]] : ""), (rp[i] in pwin ? pwin[rp[i]] : ""), pth
       }
     }' |
     sort -t"$TAB" -k1,1n -k2,2 -k15,15n -k3,3n -k4,4n -k5,5n \
-         -k11,11 -k12,12n -k13,13n -k14,14n |
+         -k11,11 -k19,19 -k12,12n -k13,13n -k14,14n |
     LC_ALL=C awk -F"$TAB" -v grp="$grp" -v compact="$compact" -v cols="$cols" -v RSC="$RS" -v USC="$US" \
         -v tallyonly="${TA_TALLY:-0}" -v tallyto="$tallyto" -v keepto="$keepto" '
       # The marker column is the dash the tree draws, on a group header too. In flat
@@ -915,7 +942,7 @@ list() {
         return 1
       }
       # THE LINE OF ROW i, drawn with its window marked (sh = 1) or not (sh = 0): the two differ in the slot of the dash and in the bold of the body, and in nothing else, which is what lets the rows kept for a repaint be marked afresh without a list. The text a row is counted by (tee and body, see below) is left in TB.
-      function build(i, sh, last, plast,   mk, b, tee, sfx) {
+      function build(i, sh, last,   mk, b, tee, sfx, pre, k) {
         if (kind[i] == 0)       mk = DIM "─" R
         else                    mk = grp ? DIM "─" R : " "
         if (depth[i] > 0) mk = DIM "─" R
@@ -933,14 +960,17 @@ list() {
         }
         if (compact && !sh) mk = " "
         # Compact: the mark alone, and a child one space in.
-        if (compact)            tee = (kind[i] == 0) ? "" : mk (depth[i] > 0 ? " " : "")
+        if (compact)            tee = (kind[i] == 0) ? "" : mk substr("    ", 1, depth[i])
         else if (!grp)          tee = mk " "
         else if (kind[i] == 0)  tee = ""
         else if (depth[i] == 0) tee = DIM "  " (last ? "└" : "├") R mk " "
-        # The second level carries the tee of the first level down beside it,
-        # unless the parent was the last row of its group and there is nothing
-        # left to carry.
-        else tee = DIM (plast ? "     " : "  │  ") (last ? "└" : "├") R mk " "
+        # A deeper level carries the tee of every level above it beside it,
+        # unless that level ended and there is nothing left to carry.
+        else {
+          pre = "  "
+          for (k = 0; k < depth[i]; k++) pre = pre (lastd[k] ? "   " : "│  ")
+          tee = DIM pre (last ? "└" : "├") R mk " "
+        }
         TB = tee b
         # THE TAGS RIDE BEHIND THE ROW, pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line; the upper-case copy is for a query with a capital letter, which fzf matches case-sensitively. Added here and not to body[], so the width measured above is the row as it was.
         sfx = ""
@@ -954,8 +984,8 @@ list() {
         if (keepto != "") printf "" > keepto
         for (i = 1; i <= NR; i++) {
           last = lastat(i)
-          if (depth[i] == 0) parlast = last
-          line = build(i, (kind[i] == 1 && shown[i]), last, parlast)
+          lastd[depth[i]] = last
+          line = build(i, (kind[i] == 1 && shown[i]), last)
           # THE STATUS BAR COUNTS WHAT IS PRINTED HERE, in the one place that has
           # it. A group header carries the state of its most urgent member, so
           # counting every row showed a single blocked agent twice; the header is
@@ -965,7 +995,7 @@ list() {
           # THE ROWS KEPT FOR A REPAINT: the window of the row, whether it can carry the mark (a chat or a window row of a window that exists), the row without the mark and the row with it. Anything else is the same line twice.
           if (keepto != "") {
             can = (kind[i] == 1 && wid[i] != "")
-            print wid[i] USC (can ? 1 : 0) USC (can ? build(i, 0, last, parlast) : line) USC (can ? build(i, 1, last, parlast) : line) > keepto
+            print wid[i] USC (can ? 1 : 0) USC (can ? build(i, 0, last) : line) USC (can ? build(i, 1, last) : line) > keepto
           }
         }
         if (keepto != "") close(keepto)

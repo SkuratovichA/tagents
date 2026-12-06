@@ -6,8 +6,8 @@
 
 # Set by the entry points of --new and --window when their first word is --detach: the window is made and left where it is, no dialog is opened and nothing is selected or switched to. Reset here so that nothing in the environment can switch it on.
 LAUNCH_DETACH=""
-# What a chat started for a project is given: its role, project and address (the environment it starts with), the name it is started under, and whether its session may be created. Set by projects.sh around one launch and empty otherwise.
-LAUNCH_ROLE=""; LAUNCH_PROJECT=""; LAUNCH_ADDR=""; LAUNCH_NAME=""; LAUNCH_CREATE=""
+# What a chat started for a project is given: its role, project, address, parent's address and title (the environment it starts with), the name it is started under, the model and the first prompt of a new one, and whether its session may be created. Set by projects.sh around one launch and empty otherwise.
+LAUNCH_ROLE=""; LAUNCH_PROJECT=""; LAUNCH_ADDR=""; LAUNCH_PARENT=""; LAUNCH_TITLE=""; LAUNCH_NAME=""; LAUNCH_MODEL=""; LAUNCH_PROMPT=""; LAUNCH_CREATE=""
 
 # Tall enough for the profiles plus the three header lines, the prompt and a
 # little air: a picker that scrolls when it is showing three things reads as

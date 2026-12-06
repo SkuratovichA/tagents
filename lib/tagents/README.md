@@ -16,13 +16,13 @@ others are built on `STATE_DIR` and `TAB`.
 |---|---:|---|
 | `core.sh` | 208 | constants, and the plumbing every dialog is built on |
 | `config.sh` | 730 | config.toml, flattened — and what is wrong with it |
-| `accounts.sh` | 366 | which Claude login an agent runs on, and whether it is there |
+| `accounts.sh` | 374 | which Claude login an agent runs on, and whether it is there |
 | `usage.sh` | 324 | the monthly limit, on screen |
-| `state.sh` | 492 | the raw data every view reads |
+| `state.sh` | 517 | the raw data every view reads |
 | `names.sh` | 404 | what an agent is called, and the window it names |
 | `tags.sh` | 75 | the words a session is found by |
 | `columns.sh` | 135 | which columns are on screen |
-| `list.sh` | 1132 | the rows — and the tally the status bar shows |
+| `list.sh` | 1162 | the rows — and the tally the status bar shows |
 | `timeline.sh` | 166 | which agent worked when |
 | `preview.sh` | 205 | a row, up close |
 | `actions.sh` | 321 | what a key actually does |
@@ -35,7 +35,7 @@ others are built on `STATE_DIR` and `TAB`.
 | `closed.sh` | 258 | the sessions that stopped running |
 | `resurrect.sh` | 393 | every chat back where it was after a reboot |
 | `launch.sh` | 361 | starting an agent |
-| `projects.sh` | 236 | a tmux session as a project: its record, its main chat, forgetting it |
+| `projects.sh` | 425 | a tmux session as a project: its record, its main chat, forgetting it, and the chats a chat starts and ends (`spawn`, `close`) |
 | `keys.sh` | 292 | every key, and where it comes from |
 | `dash.sh` | 293 | the dashboard itself |
 
