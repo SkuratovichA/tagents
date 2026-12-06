@@ -76,7 +76,7 @@ PERS="$ROOT/personal/repo"; mkdir -p "$PERS/.git"
 NOR="$ROOT/elsewhere/repo"; mkdir -p "$NOR/.git"
 
 cat >"$BIN/claude" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 # The account, the arguments and the directory — the three things a launch is
 # supposed to get right — then stay alive so the pane counts as a live agent.
 out="$TA_STUB_OUT/$(printf '%s' "${TMUX_PANE#%}").out"
@@ -87,8 +87,12 @@ out="$TA_STUB_OUT/$(printf '%s' "${TMUX_PANE#%}").out"
   printf 'TA_ROLE=%s\n' "${TA_ROLE-<unset>}"
   printf 'TA_PROJECT=%s\n' "${TA_PROJECT-<unset>}"
   printf 'TA_ADDR=%s\n' "${TA_ADDR-<unset>}"
+  printf 'TA_PARENT=%s\n' "${TA_PARENT-<unset>}"
+  printf 'TA_TITLE=%s\n' "${TA_TITLE-<unset>}"
 } >"$out"
-sleep 600
+# Hung up by kill-pane: say which pane, so the order of two closes can be read from the file. A file of its own: the .out files are what waitout waits for.
+# exec -a keeps a process alive whose name is this file's path, which is what the liveness walk takes for Claude.
+exec -a "$0" /bin/bash -c 'trap "printf \"%s\\n\" \"\$TMUX_PANE\" >>\"\$TA_STUB_OUT/killed.log\"; exit 0" HUP TERM; sleep 600 & wait' "$0"
 EOF
 # tusage is real and reads the real usage index; stubbed to nothing so the
 # dashboard under test stays hermetic and fast.
@@ -847,6 +851,204 @@ dialog "no/such/zqwdir" "d5proj"
 ok "D5 a typed text that is nothing exits 1" 1 "$rc"
 has "D5 ...and the refusal names what was typed" "no/such/zqwdir is not a directory" "$(tm show-messages 2>/dev/null)"
 ok "D5 ...adds no line to projects.tsv and opens no window" "$before $wins" "$(wc -l <"$PJF" | tr -d ' ') $(tm list-windows -a | wc -l | tr -d ' ')"
+
+# ---------------------------------------------------------------------------
+t "S1. spawn: a lead from the main chat"
+# ---------------------------------------------------------------------------
+BRIEFS="$STATE/briefs"
+SPDIR="$ROOT/personal/repo/packages/feature"; mkdir -p "$SPDIR"
+SPSRC="$ROOT/brief src"; mkdir -p "$SPSRC"
+printf '# the brief\nDo the thing.\n' >"$SPSRC/lead.md"
+SPM=$(tm list-panes -t =app -F '#{pane_id}' | head -1)
+printf '%s\tworking\tsid-app-main\t%s\t\t\t%s\n' "$(date +%s)" "$PJ" "$HOME/.claude-personal" >"$STATE/${SPM#%}.tsv"
+printf 'main\tapp\tapp\t\t\n' >"$STATE/tree/sid-app-main"
+# <pane> <spawn arguments…>: spawn run from the shell of a chat
+spawn_as() { local p=$1; shift; TMUX_PANE=$p run spawn "$@"; }
+close_as() { local p=$1; shift; TMUX_PANE=$p run close "$@"; }
+nwin() { tm list-windows -t "=${1:-app}:" -F x 2>/dev/null | wc -l | tr -d ' '; }
+nbrief() { ls "$BRIEFS" 2>/dev/null | wc -l | tr -d ' '; }
+cur_win() { tm display -p -t =app: '#{window_id}'; }
+clear_out
+w0=$(cur_win); n0=$(nwin)
+sline=$(spawn_as "$SPM" --role lead --title 'SAL-123 report editing' --brief "$SPSRC/lead.md" --dir "$SPDIR" 2>"$OUT/s1.err"); src=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+LEADP=${f##*/}; LEADP=%${LEADP%.out}
+LEADA=app-sal-123-report-editing
+ok "S1 exit 0" 0 "$src"
+ok "S1 it starts in the directory given" "$SPDIR" "$(field PWD "$f")"
+has "S1 named by its address" "-n $LEADA" "$(field ARGS "$f")"
+has "S1 the first prompt points at the brief copy" "Read your brief at $STATE/briefs/$LEADA.md and carry it out." "$(field ARGS "$f")"
+hasnt "S1 a lead gets no --model" "--model" "$(field ARGS "$f")"
+ok "S1 role, project, parent, title" "lead app app SAL-123 report editing" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_PARENT "$f") $(field TA_TITLE "$f")"
+ok "S1 its address" "$LEADA" "$(field TA_ADDR "$f")"
+ok "S1 the window is in the project's session" app "$(sess_of_out "$f")"
+ok "S1 ...and one window was added" "$((n0 + 1))" "$(nwin)"
+ok "S1 ...and the current window did not change" "$w0" "$(cur_win)"
+orig=$(cat "$SPSRC/lead.md")
+cp1="$BRIEFS/$LEADA.md"
+ok "S1 the brief copy starts with the original" "$orig" "$(head -c ${#orig} "$cp1" 2>/dev/null)"
+ok "S1 ...then a rule" 1 "$(grep -c '^---$' "$cp1" 2>/dev/null)"
+ok "S1 ...and the three paragraphs of a lead" "1 1 1" "$(grep -c '^You were started by `app`, a Claude Code session on this machine, as a lead of the project `app`. Your own address is `'"$LEADA"'`.$' "$cp1") $(grep -c '^When you are done, when you have failed, or when you need a decision only `app` can make, send it one message with the SendMessage tool (to: `app`)\.' "$cp1") $(grep -c '^You may start workers of your own with `tagents spawn --role worker --title <text> --brief <file>` and end one with `tagents close <address>`\.' "$cp1")"
+ok "S1 stdout is the address, the pane and where it is" \
+   "$LEADA${TAB}$LEADP${TAB}app:$(tm display -p -t "$LEADP" '#{window_index}' 2>/dev/null)" "$sline"
+
+# ---------------------------------------------------------------------------
+t "S2. spawn: a worker from that lead, and its model"
+# ---------------------------------------------------------------------------
+printf '%s\tworking\tsid-lead\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${LEADP#%}.tsv"
+printf 'lead\tapp\t%s\tapp\tSAL-123 report editing\n' "$LEADA" >"$STATE/tree/sid-lead"
+printf '# worker brief\n' >"$SPSRC/worker.md"
+clear_out
+spawn_as "$LEADP" --role worker --title 'fix the toolbar' --brief "$SPSRC/worker.md" >/dev/null 2>"$OUT/s2.err"; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+WORKP=${f##*/}; WORKP=%${WORKP%.out}
+WORKA=$LEADA-fix-the-toolbar
+ok "S2 exit 0" 0 "$rc"
+ok "S2 the address is the lead's plus the slug" "$WORKA" "$(field TA_ADDR "$f")"
+ok "S2 the parent is the lead" "worker $LEADA" "$(field TA_ROLE "$f") $(field TA_PARENT "$f")"
+has "S2 a worker runs on sonnet by default" "--model sonnet" "$(field ARGS "$f")"
+ok "S2 the footer has two paragraphs" "1 1 0" "$(grep -c '^You were started by `'"$LEADA"'`' "$BRIEFS/$WORKA.md") $(grep -c '^When you are done' "$BRIEFS/$WORKA.md") $(grep -c '^You may start workers' "$BRIEFS/$WORKA.md")"
+has "S2 ...and the parent in it is the lead" "send it one message with the SendMessage tool (to: \`$LEADA\`)" "$(cat "$BRIEFS/$WORKA.md")"
+printf '\n[projects]\nworker_model = "haiku"\n' >>"$CFG"
+clear_out
+spawn_as "$LEADP" --role worker --title 'second one' --brief "$SPSRC/worker.md" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+has "S2 worker_model in the config is used" "--model haiku" "$(field ARGS "$f")"
+clear_out
+spawn_as "$LEADP" --role worker --title 'third one' --brief "$SPSRC/worker.md" --model opus >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+has "S2 --model wins" "--model opus" "$(field ARGS "$f")"
+hasnt "S2 ...alone" "haiku" "$(field ARGS "$f")"
+# the config back as it was
+awk '/^\[projects\]$/ { skip = 1 } !skip { print }' "$CFG" >"$CFG.new" && mv "$CFG.new" "$CFG"
+
+# ---------------------------------------------------------------------------
+t "S3. spawn: refusals leave no window and no brief copy"
+# ---------------------------------------------------------------------------
+refused() {  # <name> <exit code> <word on stderr> <pane or -> <spawn arguments…>
+  local nm=$1 want=$2 word=$3 pane=$4 w b rc
+  shift 4
+  w=$(nwin); b=$(nbrief)
+  if [ "$pane" = - ]; then run spawn "$@" >/dev/null 2>"$OUT/ref.err"; rc=$?
+  else spawn_as "$pane" "$@" >/dev/null 2>"$OUT/ref.err"; rc=$?; fi
+  ok "S3 $nm: exit $want" "$want" "$rc"
+  has "S3 $nm: the reason is on stderr" "$word" "$(cat "$OUT/ref.err")"
+  ok "S3 $nm: no window, no brief copy" "$w $b" "$(nwin) $(nbrief)"
+}
+SPNOTREE=$(tm new-window -d -t =app: -P -F '#{pane_id}' -c "$PJ" 2>/dev/null)
+printf '%s\tworking\tsid-plain\t%s\t\t\t%s\n' "$(date +%s)" "$PJ" "$HOME/.claude-personal" >"$STATE/${SPNOTREE#%}.tsv"
+printf 'worker\tapp\tapp-x-y\t%s\tx\n' "$LEADA" >"$STATE/tree/sid-fakeworker"
+SPWORKREC=$(tm new-window -d -t =app: -P -F '#{pane_id}' -c "$PJ" 2>/dev/null)
+printf '%s\tworking\tsid-fakeworker\t%s\t\t\t%s\n' "$(date +%s)" "$PJ" "$HOME/.claude-personal" >"$STATE/${SPWORKREC#%}.tsv"
+refused "no TMUX_PANE" 3 tmux - --role lead --title t --brief "$SPSRC/lead.md"
+refused "a caller with no tree file" 1 "main chat or a lead" "$SPNOTREE" --role lead --title t --brief "$SPSRC/lead.md"
+refused "a worker spawning" 1 "worker" "$SPWORKREC" --role worker --title t --brief "$SPSRC/lead.md"
+refused "a lead asking for a lead" 1 "lead" "$LEADP" --role lead --title t --brief "$SPSRC/lead.md"
+refused "a role that is neither" 1 "role" "$SPM" --role boss --title t --brief "$SPSRC/lead.md"
+refused "no title" 1 "title" "$SPM" --role lead --brief "$SPSRC/lead.md"
+refused "a title of blanks" 1 "title" "$SPM" --role lead --title '   ' --brief "$SPSRC/lead.md"
+refused "a brief that does not exist" 1 "brief" "$SPM" --role lead --title t --brief "$SPSRC/none.md"
+refused "a --dir that is no directory" 1 "directory" "$SPM" --role lead --title t --brief "$SPSRC/lead.md" --dir "$SPSRC/nodir"
+tm kill-window -t "$SPNOTREE" 2>/dev/null; tm kill-window -t "$SPWORKREC" 2>/dev/null
+rm -f "$STATE/${SPNOTREE#%}.tsv" "$STATE/${SPWORKREC#%}.tsv"
+
+# ---------------------------------------------------------------------------
+t "S4. spawn: the same title twice"
+# ---------------------------------------------------------------------------
+clear_out
+spawn_as "$SPM" --role lead --title 'SAL-123 report editing' --brief "$SPSRC/lead.md" >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+S4P=${f##*/}; S4P=%${S4P%.out}
+ok "S4 exit 0" 0 "$rc"
+ok "S4 the second address ends in -2" "$LEADA-2" "$(field TA_ADDR "$f")"
+ok "S4 ...and has a brief copy of its own" yes "$([ -s "$BRIEFS/$LEADA-2.md" ] && echo yes || echo no)"
+tm kill-pane -t "$S4P" 2>/dev/null
+
+# ---------------------------------------------------------------------------
+t "S5. spawn: a title and a path with every kind of character"
+# ---------------------------------------------------------------------------
+ODD='it'"'"'s a "quoted" tést #1 $HOME `x` \ end'
+SPSRC5="$ROOT/brief dir ü"; mkdir -p "$SPSRC5"; printf 'odd brief\n' >"$SPSRC5/the brief.md"
+clear_out
+spawn_as "$SPM" --role lead --title "$ODD" --brief "$SPSRC5/the brief.md" >/dev/null 2>"$OUT/s5.err"; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "S5 exit 0" 0 "$rc"
+ok "S5 the title arrives character for character" "$ODD" "$(field TA_TITLE "$f")"
+has "S5 the prompt arrives whole" "carry it out." "$(field ARGS "$f")"
+ok "S5 ...with a brief copy that holds the odd brief" 1 "$(grep -l '^odd brief$' "$BRIEFS"/*.md 2>/dev/null | wc -l | tr -d ' ')"
+clear_out
+spawn_as "$SPM" --role lead --title "$(printf 'a\tb\nc')" --brief "$SPSRC/lead.md" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "S5 tabs and newlines in a title become spaces" "a b c" "$(field TA_TITLE "$f")"
+clear_out
+long=$(printf 'w%.0s' $(seq 1 100))
+spawn_as "$SPM" --role lead --title "$long" --brief "$SPSRC/lead.md" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "S5 a title is cut at 80 characters" 80 "$(printf '%s' "$(field TA_TITLE "$f")" | wc -c | tr -d ' ')"
+ok "S5 ...and the slug of its address at 24" "app-$(printf 'w%.0s' $(seq 1 24))" "$(field TA_ADDR "$f")"
+
+# ---------------------------------------------------------------------------
+t "S6. close"
+# ---------------------------------------------------------------------------
+printf '%s\tdone\tsid-w1\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${WORKP#%}.tsv"
+printf 'worker\tapp\t%s\t%s\tfix the toolbar\n' "$WORKA" "$LEADA" >"$STATE/tree/sid-w1"
+npanes() { tm list-panes -a -F x | wc -l | tr -d ' '; }
+np=$(npanes)
+close_as "$LEADP" app >/dev/null 2>"$OUT/c1.err"; rc=$?
+ok "S6 the lead closing main: exit 1" 1 "$rc"
+has "S6 ...with the reason" "only a parent can close its descendants" "$(cat "$OUT/c1.err")"
+close_as "$WORKP" "$LEADA" >/dev/null 2>&1; rc=$?
+ok "S6 a worker closing its own lead: exit 1" 1 "$rc"
+close_as "$SPM" no-such-chat >/dev/null 2>"$OUT/c2.err"; rc=$?
+ok "S6 an unknown address: exit 1" 1 "$rc"
+close_as "$SPM" app >/dev/null 2>&1; rc=$?
+ok "S6 main closing itself: exit 1" 1 "$rc"
+ok "S6 ...and none of them closed anything" "$np" "$(npanes)"
+printf '%s\tworking\tsid-w1\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${WORKP#%}.tsv"
+close_as "$SPM" "$LEADA" >/dev/null 2>"$OUT/c3.err"; rc=$?
+ok "S6 a working chat under the target: exit 1" 1 "$rc"
+has "S6 ...naming the chat" "$WORKA" "$(cat "$OUT/c3.err")"
+ok "S6 ...and nothing closed" "$np" "$(npanes)"
+printf '%s\tdone\tsid-w1\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${WORKP#%}.tsv"
+printf '%s\tdone\tsid-lead\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${LEADP#%}.tsv"
+: >"$OUT/killed.log"
+close_as "$SPM" "$LEADA" >/dev/null 2>"$OUT/c4.err"; rc=$?
+ok "S6 main closes a lead that has a worker: exit 0" 0 "$rc"
+i=0; while [ "$(wc -l <"$OUT/killed.log" | tr -d ' ')" -lt 2 ] && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.25; done
+ok "S6 the worker's pane went before the lead's" "$WORKP $LEADP" "$(paste -sd' ' "$OUT/killed.log")"
+ok "S6 both panes are gone" "no no" "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$WORKP" && echo yes || echo no) $(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$LEADP" && echo yes || echo no)"
+ok "S6 both tree files stay" "yes yes" "$([ -s "$STATE/tree/sid-w1" ] && echo yes || echo no) $([ -s "$STATE/tree/sid-lead" ] && echo yes || echo no)"
+ok "S6 both brief copies stay" "yes yes" "$([ -s "$BRIEFS/$WORKA.md" ] && echo yes || echo no) $([ -s "$BRIEFS/$LEADA.md" ] && echo yes || echo no)"
+# a working target is closed with --force
+clear_out
+spawn_as "$SPM" --role lead --title 'force me' --brief "$SPSRC/lead.md" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+FP=${f##*/}; FP=%${FP%.out}
+printf '%s\tworking\tsid-force\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${FP#%}.tsv"
+printf 'lead\tapp\tapp-force-me\tapp\tforce me\n' >"$STATE/tree/sid-force"
+close_as "$SPM" app-force-me >/dev/null 2>"$OUT/c5.err"; rc=$?
+ok "S6 a target in the state working: exit 1" 1 "$rc"
+has "S6 ...naming it" "app-force-me" "$(cat "$OUT/c5.err")"
+ok "S6 ...and its pane is still there" yes "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$FP" && echo yes || echo no)"
+close_as "$SPM" app-force-me --force >/dev/null 2>&1; rc=$?
+sleep 0.3
+ok "S6 with --force: exit 0" 0 "$rc"
+ok "S6 ...and its pane is gone" no "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$FP" && echo yes || echo no)"
+
+# ---------------------------------------------------------------------------
+t "S7. a worker resumed is still the lead's worker, with its title"
+# ---------------------------------------------------------------------------
+clear_out
+RP7=$(tm new-window -d -t tatest-proj: -P -F '#{pane_id}' -c "$PERS" 2>/dev/null)
+sleep 0.3
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" done "sid-w1" "$SPDIR" "" "closed" "$HOME/.claude-personal" >"$STATE/${RP7#%}.tsv"
+run --act open "$RP7" dead sid-w1 "$SPDIR"
+f=$(waitout) || { echo "  FAIL nothing resumed"; fail=$((fail+1)); f=/dev/null; }
+has "S7 a resume of that session" "--resume sid-w1" "$(field ARGS "$f")"
+hasnt "S7 ...without a new name" "-n " "$(field ARGS "$f")"
+ok "S7 role, address and parent come back" "worker $WORKA $LEADA" "$(field TA_ROLE "$f") $(field TA_ADDR "$f") $(field TA_PARENT "$f")"
+ok "S7 ...and the title" "fix the toolbar" "$(field TA_TITLE "$f")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
