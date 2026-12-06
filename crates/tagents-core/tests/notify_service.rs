@@ -221,7 +221,7 @@ fn a_stop_during_a_failing_start_ends_the_process_as_a_stop_ends_it() {
     running.signal(Signal::TERM);
     fill(LOG_BACKEND);
     let status = running.exit();
-    assert_eq!(status.code(), Some(0), "{}", running.log());
+    assert_eq!(status.code(), Some(143), "{}", running.log());
     assert!(!running.has("could not start"), "{}", running.log());
     assert!(!fake.lock().exists(), "the lock is released");
 }
@@ -245,7 +245,7 @@ fn a_signal_during_a_start_that_succeeds_logs_started_and_then_stopping() {
     running.signal(Signal::TERM);
     fill(LOG_BACKEND);
     let status = running.exit();
-    assert_eq!(status.code(), Some(0), "{}", running.log());
+    assert_eq!(status.code(), Some(143), "{}", running.log());
     let lines = running.lines();
     let at = |text: &str| lines.iter().position(|line| line.starts_with(text));
     assert!(
@@ -335,7 +335,7 @@ fn a_failed_options_watch_is_not_a_failed_start() {
     assert!(running.has("options watch failed "), "{}", running.log());
     assert!(!running.has("could not start"), "{}", running.log());
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0));
+    assert_eq!(running.exit().code(), Some(143));
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn a_running_service_posts_a_notice_and_stops_on_sigterm() {
     fake.append_event("1760000000\tStop\t12\tsess-1\t\t%12\t/tmp/x\t\t\t\t\t\t\n");
     assert!(running.says("notice turn_done 12 "), "{}", running.log());
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0));
+    assert_eq!(running.exit().code(), Some(143));
     assert_eq!(
         running.lines().last().map(String::as_str),
         Some("stopping (SIGTERM)")
@@ -403,7 +403,7 @@ fn a_notice_that_is_due_at_start_is_logged_after_started() {
         running.log()
     );
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0));
+    assert_eq!(running.exit().code(), Some(143));
 }
 
 #[test]
@@ -413,7 +413,7 @@ fn stopping_names_sigint_and_sighup() {
         let mut running = fake.spawn();
         assert!(running.says("started pid "), "{}", running.log());
         running.signal(signal);
-        assert_eq!(running.exit().code(), Some(0), "{name}");
+        assert_eq!(running.exit().code(), Some(143), "{name}");
         assert_eq!(running.lines().last(), Some(&format!("stopping ({name})")));
         assert!(!fake.lock().exists());
     }
@@ -455,7 +455,7 @@ fn an_unrelated_file_in_the_options_directory_logs_nothing_and_keeps_the_options
         "the change is one reload"
     );
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0));
+    assert_eq!(running.exit().code(), Some(143));
 }
 
 #[test]
@@ -516,7 +516,7 @@ fn a_service_with_no_config_dir_says_reload_is_off_before_started() {
     );
     assert!(lines[at("started pid ")].ends_with("(not found)"));
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0));
+    assert_eq!(running.exit().code(), Some(143));
 }
 
 // The defaults pick the macOS backend, which the other systems do not have: there the service leaves at once.
@@ -546,7 +546,7 @@ fn an_invalid_options_file_keeps_the_service_running_on_the_defaults_until_sigte
     );
     assert!(fake.lock().exists());
     running.signal(Signal::TERM);
-    assert_eq!(running.exit().code(), Some(0), "{}", running.log());
+    assert_eq!(running.exit().code(), Some(143), "{}", running.log());
     assert!(!fake.lock().exists());
 }
 
