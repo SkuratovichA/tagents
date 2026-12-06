@@ -16,28 +16,28 @@ others are built on `STATE_DIR` and `TAB`.
 |---|---:|---|
 | `core.sh` | 208 | constants, and the plumbing every dialog is built on |
 | `config.sh` | 730 | config.toml, flattened — and what is wrong with it |
-| `accounts.sh` | 361 | which Claude login an agent runs on, and whether it is there |
+| `accounts.sh` | 366 | which Claude login an agent runs on, and whether it is there |
 | `usage.sh` | 324 | the monthly limit, on screen |
-| `state.sh` | 447 | the raw data every view reads |
+| `state.sh` | 492 | the raw data every view reads |
 | `names.sh` | 404 | what an agent is called, and the window it names |
 | `tags.sh` | 75 | the words a session is found by |
 | `columns.sh` | 135 | which columns are on screen |
-| `list.sh` | 1004 | the rows — and the tally the status bar shows |
+| `list.sh` | 1132 | the rows — and the tally the status bar shows |
 | `timeline.sh` | 166 | which agent worked when |
 | `preview.sh` | 205 | a row, up close |
-| `actions.sh` | 240 | what a key actually does |
+| `actions.sh` | 321 | what a key actually does |
 | `refresh.sh` | 671 | keeping a list current |
 | `sidebar.sh` | 147 | which pane is the dashboard right now |
 | `cockpit.sh` | 375 | the dashboard as a session of its own, the viewport beside the list |
 | `follow.sh` | 168 | the list's mark and cursor following the viewport, repainted from the rows the dashboard kept, and the hooks that do it |
 | `migrate.sh` | 88 | the one pass that sent the previous version's seats home |
-| `rows.sh` | 127 | what a key does to a row: select, go to, join, break out, kill |
+| `rows.sh` | 131 | what a key does to a row: select, go to, join, break out, kill |
 | `closed.sh` | 258 | the sessions that stopped running |
-| `resurrect.sh` | 362 | every chat back where it was after a reboot |
-| `launch.sh` | 226 | starting an agent |
-| `projects.sh` | 171 | a tmux session as a project: its record, its main chat, forgetting it |
-| `keys.sh` | 278 | every key, and where it comes from |
-| `dash.sh` | 264 | the dashboard itself |
+| `resurrect.sh` | 393 | every chat back where it was after a reboot |
+| `launch.sh` | 361 | starting an agent |
+| `projects.sh` | 228 | a tmux session as a project: its record, its main chat, forgetting it |
+| `keys.sh` | 292 | every key, and where it comes from |
+| `dash.sh` | 293 | the dashboard itself |
 
 ## How it fits together
 

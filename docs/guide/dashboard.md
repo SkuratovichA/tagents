@@ -122,6 +122,10 @@ Closing a chat's pane or window is plain tmux: there are no seats and no placeho
 
 A layout saved by an earlier version can bring back idle shells titled `tagents-sidebar` where the list used to sit; `tagents --resurrect` closes those shells after the restore.
 
+## Projects
+
+`alt-n` (the `project` key) makes a tmux session a project: a name, a home directory and a main chat, marked `◆` and first in its group. [How projects work](./projects).
+
 ## Tags
 
 A session can carry up to 10 tags, short words such as a ticket key, the repository or a topic. Type one into the dashboard's search and the session's row is found, although the tag is not drawn on the row. A query in all lower case or all upper case finds a tag; a query that mixes the two, such as `Proj-123`, does not, because the search is case-sensitive as soon as the query has a capital letter and a mixed one matches neither copy of the tag. The preview shows them on a `tags:` line.
