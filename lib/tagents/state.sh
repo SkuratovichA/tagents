@@ -356,17 +356,29 @@ collect() {
       }
       { n = split($0, a, "\\|@\\|"); here[a[2]] = 1; if (a[4] != 1) print a[1], a[2], a[3], saved[a[2]], pof[a[2]] }
       END { for (i = 1; i <= np; i++) if (!(ps[i] in here)) print "Q", pn[i], ph[i] }'
-  live_panes | sed "s/^/L${TAB}/"
+  # The live panes once: the L lines here, and the pane test of the Y lines below. The walk behind them is a process listing and an awk, so it is not asked twice.
+  local lv lvs lp
+  lv=$(live_panes)
+  lvs=" ${lv//$'\n'/ } "
+  if [ -n "$lv" ]; then
+    while IFS= read -r lp; do printf 'L\t%s\n' "$lp"; done <<LIVE
+$lv
+LIVE
+  fi
   dir_roots
   [ -e "$LABELS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "N", $1, $2 }' "$LABELS"
   [ -e "$TAGS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "K", $1, $2 }' "$TAGS"
 
-  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz trole tproj taddr tpar
-  # THE PLACE OF A CHAT IN ITS PROJECT, one line per file of tree/ (written by the hook, named by the session id): role, project, address and the parent. Read with the shell alone, so a directory of any size starts no program.
-  for f in "$STATE_DIR"/tree/*; do
-    [ -r "$f" ] || continue
-    IFS="$TAB" read -r trole tproj taddr tpar <"$f" || true
-    printf 'Y\t%s\t%s\t%s\t%s\t%s\n' "${f##*/}" "$trole" "$tproj" "$taddr" "$tpar"
+  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz trole tproj taddr tpar ttitle tsid
+  # THE PLACE OF A CHAT IN ITS PROJECT, one line per chat that runs and has a file in tree/ (written by the hook, named by the session id): session id, role, project, address, the parent's address and the title. A chat runs when its pane has a record and the pane is live, so a directory of tree files of chats that are gone is never opened. Read with the shell alone, so it starts no program however many there are.
+  for f in "$STATE_DIR"/*.tsv; do
+    [ -e "$f" ] || continue
+    key=${f##*/}; key=${key%.tsv}
+    case $lvs in *" %$key "*) ;; *) continue ;; esac
+    IFS="$TAB" read -r _ _ tsid _ <"$f" || true
+    [ -n "$tsid" ] && [ -r "$STATE_DIR/tree/$tsid" ] || continue
+    IFS="$TAB" read -r trole tproj taddr tpar ttitle <"$STATE_DIR/tree/$tsid" || true
+    printf 'Y\t%s\t%s\t%s\t%s\t%s\t%s\n' "$tsid" "$trole" "$tproj" "$taddr" "$tpar" "$ttitle"
   done
   # ONE AWK FOR ALL THE STATE FILES, and for the origin cache beside them: a
   # process per record — two, with the cache lookup — is what a repaint used to
