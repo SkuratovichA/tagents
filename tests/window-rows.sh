@@ -1582,7 +1582,7 @@ touch "$WRSTATE/.order-recent"
 ok "N1 the same three rows in the recent order" "$NM $NL $NW" "$(crows prj)"
 ok "N1 ...with the same tees" "  └─ |     └─ |        └─ " "$(tee_of "$NM")|$(tee_of "$NL")|$(tee_of "$NW")"
 rm -f "$WRSTATE/.order-recent"
-ok "N5 a plain group is as it was without the tree" "$NPLAIN_BEFORE" "$(plain prj)"
+ok "N5b a plain group is as it was without the tree" "$NPLAIN_BEFORE" "$(plain prj)"
 
 t "N2 a typed label on the lead wins over its title"
 printf '%s\t%s\n' "$NLS" "my own name" >>"$WRSTATE/labels.tsv"; ring
@@ -1608,10 +1608,10 @@ printf 'main\tprj\tprj\t\t\n' >"$WRSTATE/tree/$NM2S"; ring
 NH=$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 prj") { print $2; exit }')
 has "N4 three chats are working: the lead, its sibling and the new main" "●3" "$NH"
 
-t "N5 a four-field tree file is drawn as part 1 drew it, and the rest of the list is as it was"
+t "N5b a four-field tree file is drawn as part 1 drew it, and the rest of the list is as it was"
 printf 'main\tprj\tprj\t\n' >"$WRSTATE/tree/$NM2S"; ring
-has "N5 the main chat still has its diamond" "◆" "$(line_of "$NM2")"
-ok "N5 ...and is the first chat of its group" "$NM2" "$(crows prj | awk '{ print $1 }')"
+has "N5b the main chat still has its diamond" "◆" "$(line_of "$NM2")"
+ok "N5b ...and is the first chat of its group" "$NM2" "$(crows prj | awk '{ print $1 }')"
 
 t "N6 a headless child of a worker is still drawn under that worker"
 printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
