@@ -40,7 +40,7 @@ A version here is a release of `tagents-core`: the tag `v<version>`, where the v
 
 ### Fixed
 
-- The `okb` plugin passes `claude plugin validate --strict` again: its launcher moved from `bin/okb-mcp` to `scripts/okb-mcp`, because the validator refuses a plugin with files in `bin/`.
+- The `okb` plugin passes `claude plugin validate --strict` again: its launcher moved out of its `bin` folder into `scripts`, because the validator refuses a plugin with files in `bin`.
 - The list's `▸` and cursor follow a window switch in the viewport at once: `--follow` repaints the list from the rows the dashboard drew last, where it used to wait for a full reload (up to the refresher's second look and two-second throttle) and then run a second `--list` for the cursor, and a list built between the switch and `--follow` marks the new window ([#97](https://github.com/SkuratovichA/tagents/pull/97)).
 - A freshly started cockpit marks the row of the window its viewport shows at once, where the mark used to wait for the first window or session switch ([#93](https://github.com/SkuratovichA/tagents/pull/93)).
 - A row that a background subagent's permission prompt turned to `⚠` goes back to its idle or working state as soon as that subagent goes on, instead of keeping the warning until the main conversation's next event; with several subagents in flight it waits for all of them ([#95](https://github.com/SkuratovichA/tagents/pull/95)).

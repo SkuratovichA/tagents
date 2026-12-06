@@ -9,5 +9,5 @@ The plugin validator (`claude plugin validate --strict`) refuses a plugin that k
 
 ## Impact
 
-- Specs: `claude-code-plugin` (the manifest, the launcher, the location), `plugin-contract` (the two-plugin generator scenario).
+- Specs: `claude-code-plugin` (the manifest, the launcher, the location, the marketplace entry), `plugin-contract` (the two-plugin generator scenario).
 - An installed `okb` plugin gets the new path with the next plugin update; the manifest and the file move together.

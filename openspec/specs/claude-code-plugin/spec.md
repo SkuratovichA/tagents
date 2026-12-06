@@ -585,7 +585,7 @@ The launcher the `okb` manifest starts SHALL be the script `scripts/okb-mcp` ins
 - **THEN** it exits 0, because no file sits in a `bin/` folder
 
 ### Requirement: okb is a plugin of its own and tagents depends on it
-The marketplace SHALL list a second plugin `okb`, whose manifest is `plugins/okb/.claude-plugin/plugin.json` and which registers the MCP server `knowledge` through `plugins/okb/bin/okb-mcp`. The `tagents` plugin SHALL declare `"dependencies": ["okb"]` with no version range and register the MCP server `tagents` only. `claude plugin validate --strict` SHALL accept both manifests. 
+The marketplace SHALL list a second plugin `okb`, whose manifest is `plugins/okb/.claude-plugin/plugin.json` and which registers the MCP server `knowledge` through `plugins/okb/scripts/okb-mcp`. The `tagents` plugin SHALL declare `"dependencies": ["okb"]` with no version range and register the MCP server `tagents` only. `claude plugin validate --strict` SHALL accept both manifests. 
 
 #### Scenario: One install brings both
 - **WHEN** `claude plugin install tagents@tagents` runs
