@@ -163,3 +163,10 @@ The Rust binary serves the verbs ported to Rust and hands every other word to th
 #### Scenario: Through a symlink
 - **WHEN** `tagents` is a symlink to the script in a checkout
 - **THEN** the line describes that checkout
+
+### Requirement: The project verb
+`tagents project <new|forget|list>` SHALL dispatch to the project commands, and `--ask-project <dir>` SHALL run the dialog of the key.
+
+#### Scenario: A project is listed
+- **WHEN** `tagents project list` runs
+- **THEN** it prints one line per project

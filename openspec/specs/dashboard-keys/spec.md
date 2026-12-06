@@ -310,3 +310,10 @@ When the agent's window is in the session the viewport shows, the viewport SHALL
 #### Scenario: A chat that was never joined
 - **WHEN** the user presses `ctrl-u` on a chat of a window of its own
 - **THEN** nothing moves and the message `tagents: that chat is not joined to another window` is shown
+
+### Requirement: The project key
+The verb `project` SHALL default to `alt-n` and open a dialog for a directory, a name and, when the rules ask, an account; it SHALL be listed in `tagents --keys`, in the `?` window and in `config.example.toml`.
+
+#### Scenario: The default
+- **WHEN** `tagents --keys` runs with no config
+- **THEN** the verb `project` is on `alt-n`

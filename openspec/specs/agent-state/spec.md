@@ -487,3 +487,10 @@ A row that was `done`, or `working` on a finished call, on an `Agent` or `Task` 
 #### Scenario: A memory cut short
 - **WHEN** the remembered state is empty and a subagent sends an event
 - **THEN** the memory is dropped and the row stays `blocked`
+
+### Requirement: The tree file
+When `TA_ROLE` is set in the pane's environment and `tree/<session id>` does not exist, the hook SHALL write it atomically with the role, project, address and parent, tab-separated.
+
+#### Scenario: A first event of a main chat
+- **WHEN** an event arrives for a session whose pane has `TA_ROLE=main`
+- **THEN** `tree/<session id>` holds `main` and the project's name
