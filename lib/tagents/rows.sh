@@ -60,6 +60,10 @@ open_session() {  # <key of the header's stand-in> [goto] — enter on a session
   local sess win
   sess=$(row_session "${1:-}")
   [ -n "$sess" ] || return 1
+  # A project's header stands for its main chat, and the session's own selected window may be any other one.
+  if [ -n "$(project_of_session "$sess")" ]; then
+    case ${1:-} in %*|@*) open_agent "$1" "${2:-}"; return $? ;; esac
+  fi
   win=$(tmux display -p -t "=$sess:" '#{window_id}' 2>/dev/null)   # the session's own selected window; selecting it again changes nothing
   [ -n "$win" ] || return 1
   if [ "${2:-}" = goto ]; then goto_window "$win" ""; else show_window "$win" ""; fi

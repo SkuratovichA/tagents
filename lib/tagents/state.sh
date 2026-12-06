@@ -347,16 +347,27 @@ collect() {
       { if (a[5] == 1) next; t = a[7]; for (i = 8; i <= n; i++) t = t "|@|" a[i]; print a[1], a[2], a[3], a[4], (vwin != "" ? (a[2] == vwin) : a[6]), t }'
   # G and not S: the S records are the state files.
   # The fourth field is the directory saved for the session (session-dirs.tsv), read by the awk that is here anyway.
+  # The fifth field is the project the session is the home of (projects.tsv, a line of four fields only), and a Q line follows for every project whose session is not among them: one dim header with nothing under it. The dashboard's own session counts as present, so it is never a project's header either.
   tmux list-sessions -F "G|@|#{session_name}|@|#{session_path}|@|#{?#{@tagents_cockpit},1,0}" 2>/dev/null |
-    LC_ALL=C awk -v OFS="$TAB" -v sd="$SESSION_DIRS" '
-      BEGIN { while ((getline l < sd) > 0) if (split(l, b, "\t") >= 2) saved[b[1]] = b[2] }
-      { n = split($0, a, "\\|@\\|"); if (a[4] != 1) print a[1], a[2], a[3], saved[a[2]] }'
+    LC_ALL=C awk -v OFS="$TAB" -v sd="$SESSION_DIRS" -v pj="$PROJECTS" '
+      BEGIN {
+        while ((getline l < sd) > 0) if (split(l, b, "\t") >= 2) saved[b[1]] = b[2]
+        while ((getline l < pj) > 0) if (split(l, c, "\t") == 4 && c[1] != "") { np++; pn[np] = c[1]; ph[np] = c[2]; ps[np] = c[3]; pof[c[3]] = c[1] }
+      }
+      { n = split($0, a, "\\|@\\|"); here[a[2]] = 1; if (a[4] != 1) print a[1], a[2], a[3], saved[a[2]], pof[a[2]] }
+      END { for (i = 1; i <= np; i++) if (!(ps[i] in here)) print "Q", pn[i], ph[i] }'
   live_panes | sed "s/^/L${TAB}/"
   dir_roots
   [ -e "$LABELS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "N", $1, $2 }' "$LABELS"
   [ -e "$TAGS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "K", $1, $2 }' "$TAGS"
 
-  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz
+  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz trole tproj taddr tpar
+  # THE PLACE OF A CHAT IN ITS PROJECT, one line per file of tree/ (written by the hook, named by the session id): role, project, address and the parent. Read with the shell alone, so a directory of any size starts no program.
+  for f in "$STATE_DIR"/tree/*; do
+    [ -r "$f" ] || continue
+    IFS="$TAB" read -r trole tproj taddr tpar <"$f" || true
+    printf 'Y\t%s\t%s\t%s\t%s\t%s\n' "${f##*/}" "$trole" "$tproj" "$taddr" "$tpar"
+  done
   # ONE AWK FOR ALL THE STATE FILES, and for the origin cache beside them: a
   # process per record — two, with the cache lookup — is what a repaint used to
   # cost per session, thrice a second, and the endpoint security agent inspects

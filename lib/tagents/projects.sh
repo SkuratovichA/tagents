@@ -157,6 +157,18 @@ EOF
   signal_ev
 }
 
+# `tagents project list`: one project per line (name, home, session, profile). A line that is not four fields is named on standard error and skipped, as the list skips it.
+project_list() {
+  local n=0 line nf
+  [ -s "$PROJECTS" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    nf=$(printf '%s' "$line" | LC_ALL=C awk -F"$TAB" '{ print NF }')
+    if [ "$nf" = 4 ]; then printf '%s\n' "$line"
+    else echo "tagents: $PROJECTS line $n has $nf fields, not 4 — skipped: $line" >&2; fi
+  done <"$PROJECTS"
+}
+
 # The bare verb: `tagents project new|forget …`.
 project_cmd() {
   local what=${1:-}
@@ -165,7 +177,8 @@ project_cmd() {
     new)    if [ "${1:-}" = --detach ]; then LAUNCH_DETACH=1; shift; fi
             project_new "$@" ;;
     forget) project_forget "${1:-}" ;;
-    *)      echo "usage: tagents project new [--detach] <dir> [name] [profile] | tagents project forget <name>" >&2
+    list)   project_list ;;
+    *)      echo "usage: tagents project new [--detach] <dir> [name] [profile] | tagents project forget <name> | tagents project list" >&2
             return 1 ;;
   esac
 }

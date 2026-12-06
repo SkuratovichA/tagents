@@ -131,7 +131,9 @@ list() {
     function tilde(p) { return (home != "" && (p == home || index(p, home "/") == 1)) ? "~" substr(p, length(home)+1) : p }
     function dirname(p) { return (p == home) ? "~" : base(p) }
     # A group key is s:<session> or w: (the trailing group of rows without a window). A session group shows the session path, the other none.
-    function gname(g) { return (g == "w:") ? "no window" : substr(g, 3) }
+    function gsess(g) { return (g == "w:") ? "no window" : substr(g, 3) }
+    # A project session is headed by the name of the project; the session name stays what a location (session:window.pane) starts with.
+    function gname(g) { return (g != "w:" && (substr(g, 3) in pjof)) ? pjof[substr(g, 3)] : gsess(g) }
     function gpathof(g) { return (g == "w:") ? "" : spath[substr(g, 3)] }
     # A path the person saved for the session is drawn in the normal colour, the one tmux reports stays dim.
     function gpathcol(g) { return (g != "w:" && ssaved[substr(g, 3)]) ? "" : DIM }
@@ -417,7 +419,11 @@ list() {
     }
     $1=="P" { alive[$2]=1; loc[$2]=$3; title[$2]=$4; path[$2]=$5; pwin[$2]=$6; psb[$2]=$7 + 0; ppi[$2]=$8 + 0; next }
     $1=="W" { nwin++; wlist[nwin]=$2; wsess[$2]=$3; wix[$2]=$4 + 0; wshown[$2]=$5 + 0; wnm[$2]=$6; next }
-    $1=="G" { spath[$2]=($4 != "" ? $4 : $3); ssaved[$2]=($4 != ""); next }
+    $1=="G" { spath[$2]=($4 != "" ? $4 : $3); ssaved[$2]=($4 != ""); if ($5 != "") pjof[$2]=$5; next }
+    # A PROJECT WITH NO SESSION: its name and home, for the one dim header it gets.
+    $1=="Q" { nq++; qname[nq]=$2; qhome[nq]=$3; next }
+    # The place of a chat in its project, by session id: role and project name. Only the main chat of the project whose group it is in is told apart.
+    $1=="Y" { trole[$2]=$3; tproj[$2]=$4; next }
     $1=="L" { live[$2]=1; next }
     $1=="R" { root[$2]=$3; next }
     $1=="N" { lab[$2]=$3; next }
@@ -494,6 +500,7 @@ list() {
         rroot[p] = (rdir[p] in root) ? root[rdir[p]] : rdir[p]
         sn = ((p in alive) && (p in pwin)) ? wsess[pwin[p]] : ""
         gk[p] = (sn != "") ? "s:" sn : "w:"
+        rmn[p] = ((p in sid) && sid[p] != "" && (sid[p] in trole) && trole[sid[p]] == "main" && sn != "" && (sn in pjof) && pjof[sn] == tproj[sid[p]]) ? 1 : 0
       }
 
       # The row names, measured before any row is drawn — the same selection
@@ -519,7 +526,7 @@ list() {
           dir = rdir[p]
         }
         kept[p] = 1
-        l = uclen(nameof(p, (p in sid) ? sid[p] : "", dir))
+        l = uclen(nameof(p, (p in sid) ? sid[p] : "", dir)) + (rmn[p] ? 2 : 0)
         if (l > maxnm) maxnm = l
       }
 
@@ -617,7 +624,7 @@ list() {
         # session:window.pane, and the group header above the row names the
         # session already, so the row keeps the :window.pane half — `git:1.1`
         # under `▾ git` said git twice in a column that had no room to say it once.
-        if (grp && index(where, gname(grpkey) ":") == 1) where = substr(where, length(gname(grpkey)) + 1)
+        if (grp && index(where, gsess(grpkey) ":") == 1) where = substr(where, length(gsess(grpkey)) + 1)
 
         n++; rp[n] = p; rs[n] = s; rage[n] = age; rg[n] = grpkey; rr[n] = rootkey
         rdead[n] = (s == "dead") ? 1 : 0
@@ -629,6 +636,9 @@ list() {
         nkid = subs[p] + livekids[p]
         pre = (islive && nkid > 0) ? sprintf("⑂%d ", nkid) : ""
         nm = nameof(p, rsid[n], dir)
+        # THE MAIN CHAT OF A PROJECT carries a diamond and is the first row of its group, whatever the order; only in the tree, where a group is there to be first in.
+        rmain[n] = (grp && rmn[p]) ? 1 : 0
+        if (rmain[n]) nm = "◆ " nm
 
         # Cost columns. ctx is the live context size — the context of the newest
         # main-chain request, which is what decides whether this session should
@@ -697,7 +707,7 @@ list() {
         # A flat row has no header to name the session, but its project column
         # does, when there is room for it: then the location loses the session
         # the same way, and is measured both ways for fitcols to pick from.
-        if (!grp && index(where, gname(grpkey) ":") == 1) cwhere[n] = substr(where, length(gname(grpkey)) + 1)
+        if (!grp && index(where, gsess(grpkey) ":") == 1) cwhere[n] = substr(where, length(gsess(grpkey)) + 1)
         if (uclen(cwhere[n]) > mxlocs) mxlocs = uclen(cwhere[n])
         cwfull[n] = where
         if (uclen(gname(grpkey)) > mxproj) mxproj = uclen(gname(grpkey))
@@ -725,7 +735,7 @@ list() {
         # gtotal counts children too, so the first-seen test gets a flag of its
         # own rather than borrowing that one.
         grk = nest ? 1 : 0
-        standin(grpkey, grk, (rdead[n] ? 2 : 0), ((byw && !rdead[n]) ? ordkey(p) : age), p, s, rsid[n], dir)
+        standin(grpkey, grk, (rmain[n] ? -1 : (rdead[n] ? 2 : 0)), ((byw && !rdead[n]) ? ordkey(p) : age), p, s, rsid[n], dir)
         gtotal[grpkey]++
         gcount[grpkey SUBSEP s]++
       }
@@ -829,6 +839,14 @@ list() {
                  gstate[g], gsid[g], gdir[g], (grp ? gnum(g) : 0)
         }
       }
+      # A PROJECT WHOSE SESSION IS GONE keeps one dim header, keyed p:<name>; enter brings its main chat back and the kill key forgets it. Not in flat mode, which has no headers.
+      if (grp)
+        for (i = 1; i <= nq; i++) {
+          qk = "p:" qname[i]
+          hdr = compact ? sprintf("%s▾ %s%s", DIM, cfit(qname[i], cols - 5), R) \
+                        : sprintf("%s▾ %s%s%s", DIM, qname[i], R, (cols >= 92 ? sprintf("  %s%s%s", DIM, tilde(qhome[i]), R) : ""))
+          printf "%d\t%s\t0\t0\t0\t%s\t%s\tnone\t\t%s\t0\t0\t0\t0\t%d\n", 1, qk, qk, hdr, qhome[i], gnum(qk)
+        }
       for (i = 1; i <= nd; i++)
         printf "%d\t%s\t1\t%d\t%d\t%s\t%s\tnone\t\t%s\t%s\t0\t0\t%d\t%d\t%d\t\t%s\n",
                (gmin[dg[i]] < prio["dead"] ? 0 : 1), dg[i], (byw ? 0 : 1), (byw ? dix[i] * 1000 : dix[i]), dk[i], dbody[i], ddir[i], dk[i], dix[i], gnum(dg[i]),
@@ -853,20 +871,20 @@ list() {
       # deterministic tiebreak), then parent before children, then each child by
       # its own closed flag and its own age.
       for (i = 1; i <= n; i++) {
-        fam = rp[i]; kid = 0; sd = rdead[i]; sa = rage[i]
+        fam = rp[i]; kid = 0; sd = rdead[i]; sa = rage[i]; mn = rmain[i]
         if (byw && !sd) sa = ordkey(rp[i])
         if (rnest[i]) {
           # ...unless the parent was filtered out after all (its record aged
           # past the cutoff, or the same conversation is live elsewhere): then
           # there is no row to hang under and this is an ordinary one.
           j = ridx[runder[i]]
-          if (j != "") { fam = runder[i]; kid = 1; sd = rdead[j]; sa = (byw && !sd) ? ordkey(runder[i]) : rage[j] }
+          if (j != "") { fam = runder[i]; kid = 1; sd = rdead[j]; mn = rmain[j]; sa = (byw && !sd) ? ordkey(runder[i]) : rage[j] }
         }
         # Without groups nothing keeps the sessions apart in window order, so the group goes in fields 2 and 15 as in tree mode and the sort keeps each session together, in the order of the names.
         printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n",
                (grp ? (rg[i] == "w:" ? 2 : (gmin[rg[i]] < prio["dead"] ? 0 : 1)) : rdead[i]),
                ((grp || (byw && !sd)) ? rg[i] : ""),
-               (sd ? 2 : 0), sa, rp[i], rbody[i], rs[i], rsid[i], rr[i],
+               (mn ? -1 : (sd ? 2 : 0)), sa, rp[i], rbody[i], rs[i], rsid[i], rr[i],
                fam, kid, rdead[i], rage[i],
                ((grp || (byw && !sd)) ? gnum(rg[i]) : 0),
                ((rp[i] in pwin && wshown[pwin[rp[i]]]) ? 1 : 0),
