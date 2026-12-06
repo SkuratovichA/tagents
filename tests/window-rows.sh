@@ -1548,5 +1548,79 @@ hasnt "PL6 ...and no empty-project row" "p:pl6" "$(keys)"
 tm kill-session -t =tatest-pl6 2>/dev/null; tm kill-session -t =tatest-pl5 2>/dev/null; tm kill-session -t =tatest-pl4 2>/dev/null; tm kill-session -t =tatest-pl1 2>/dev/null
 rm -f "$PJF"
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+t "N1 main, a lead and its worker: three rows, the diamonds, the indentation, the titles, in both orders"
+# A chat of a project is named by its title unless somebody typed a label, so the labels chatrec gives are taken off.
+unlabel() { local s; for s in "$@"; do grep -v "^$s$TAB" "$WRSTATE/labels.tsv" >"$WRSTATE/labels.tmp"; mv "$WRSTATE/labels.tmp" "$WRSTATE/labels.tsv"; done; }
+crows() { rows_of "$1" | tr ' ' '\n' | /usr/bin/grep '^%' | paste -sd' ' -; }   # the chats of a group, in list order, without its window rows
+# the tee of a row: everything before its first character of text
+tee_of() { lst | strip | awk -F'\t' -v k="$1" '$1 == k && index($2, "\342\226\276") == 0 { print $2; exit }' | sed -E 's/^([ │]*[├└]─ ).*$/\1/'; }
+newsess tatest-sp1; NWIN0=$LASTWIN
+mkchat tatest-sp1 nmain; NM=$LASTPANE; NMS=$LASTSID
+mkchat tatest-sp1 nlead; NL=$LASTPANE; NLS=$LASTSID
+mkchat tatest-sp1 nwork; NW=$LASTPANE; NWS=$LASTSID
+unlabel "$NMS" "$NLS" "$NWS"
+tm kill-window -t "$NWIN0"   # the window the session came with: a row of its own beside the chats
+mkdir -p "$WRSTATE/tree"
+NPLAIN_BEFORE=$(plain tatest-sp1)
+printf 'main\tprj\tprj\t\t\n' >"$WRSTATE/tree/$NMS"
+printf 'lead\tprj\tprj-sal-123\tprj\tSAL-123 report editing\n' >"$WRSTATE/tree/$NLS"
+printf 'worker\tprj\tprj-sal-123-fix-the-toolbar\tprj-sal-123\tFix the toolbar\n' >"$WRSTATE/tree/$NWS"
+printf 'prj\t%s\ttatest-sp1\t\n' "$REPO" >"$PJF"; ring
+ok "N1 the rows are main, the lead, the worker" "$NM $NL $NW" "$(crows prj)"
+has "N1 the main chat carries the filled diamond" "◆" "$(line_of "$NM")"
+has "N1 the lead carries the empty one" "◇" "$(line_of "$NL")"
+hasnt "N1 ...and not the filled" "◆" "$(line_of "$NL")"
+hasnt "N1 the worker carries neither" "◇" "$(line_of "$NW")"
+hasnt "N1 ...nor the other" "◆" "$(line_of "$NW")"
+ok "N1 main is a row of the group" "  └─ " "$(tee_of "$NM")"
+ok "N1 the lead hangs under main" "     └─ " "$(tee_of "$NL")"
+ok "N1 the worker hangs under the lead" "        └─ " "$(tee_of "$NW")"
+has "N1 the lead is named by its title" "SAL-123 report editing" "$(line_of "$NL")"
+has "N1 the worker is named by its title" "Fix the toolbar" "$(line_of "$NW")"
+touch "$WRSTATE/.order-recent"
+ok "N1 the same three rows in the recent order" "$NM $NL $NW" "$(crows prj)"
+ok "N1 ...with the same tees" "  └─ |     └─ |        └─ " "$(tee_of "$NM")|$(tee_of "$NL")|$(tee_of "$NW")"
+rm -f "$WRSTATE/.order-recent"
+ok "N5 a plain group is as it was without the tree" "$NPLAIN_BEFORE" "$(plain prj)"
+
+t "N2 a typed label on the lead wins over its title"
+printf '%s\t%s\n' "$NLS" "my own name" >>"$WRSTATE/labels.tsv"; ring
+has "N2 the label is the name" "my own name" "$(line_of "$NL")"
+hasnt "N2 ...and the title is not" "SAL-123" "$(line_of "$NL")"
+unlabel "$NLS"; ring
+has "N2 the title is back when the label goes" "SAL-123 report editing" "$(line_of "$NL")"
+
+t "N3 a parent that is not running: one level up, and a plain row with its mark when there is nobody"
+mkchat tatest-sp1 nlead2; NL2=$LASTPANE; NL2S=$LASTSID; unlabel "$NL2S"
+printf 'lead\tprj\tprj-second\tprj\tSecond branch\n' >"$WRSTATE/tree/$NL2S"; ring
+tm kill-pane -t "$NL"; ring
+ok "N3 the lead's pane gone: the worker is under main" "     └─ " "$(tee_of "$NW")"
+ok "N3 ...in the group of the project" "prj" "$(grp_of "$NW")"
+tm kill-pane -t "$NM"; ring
+ok "N3 main's pane gone too: the other lead is a plain row of the group" "yes" "$(tee_of "$NL2" | grep -q '^  [├└]─ $' && echo yes || echo no)"
+has "N3 ...with its mark" "◇" "$(line_of "$NL2")"
+ok "N3 ...and so is the worker" "yes" "$(tee_of "$NW" | grep -q '^  [├└]─ $' && echo yes || echo no)"
+
+t "N4 the header counts the nested rows"
+mkchat tatest-sp1 nmain2; NM2=$LASTPANE; NM2S=$LASTSID; unlabel "$NM2S"
+printf 'main\tprj\tprj\t\t\n' >"$WRSTATE/tree/$NM2S"; ring
+NH=$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 prj") { print $2; exit }')
+has "N4 three chats are working: the lead, its sibling and the new main" "●3" "$NH"
+
+t "N5 a four-field tree file is drawn as part 1 drew it, and the rest of the list is as it was"
+printf 'main\tprj\tprj\t\n' >"$WRSTATE/tree/$NM2S"; ring
+has "N5 the main chat still has its diamond" "◆" "$(line_of "$NM2")"
+ok "N5 ...and is the first chat of its group" "$NM2" "$(crows prj | awk '{ print $1 }')"
+
+t "N6 a headless child of a worker is still drawn under that worker"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" working sid-nkid "$REPO" "" "kid" "" "$$" "" "" "${NW#%}" "$NWS" >"$WRSTATE/s-nkid.tsv"
+ring
+ok "N6 the child follows the worker" "$NW %s-nkid" "$(crows prj | tr ' ' '\n' | awk -v w="$NW" '$0 == w { print; getline; print }' | paste -sd' ' -)"
+rm -f "$WRSTATE/s-nkid.tsv"
+tm kill-session -t =tatest-sp1 2>/dev/null
+rm -f "$PJF"; ring
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
