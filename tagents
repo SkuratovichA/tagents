@@ -142,8 +142,10 @@
 #                           lead or a worker, a lead a worker, nobody else. A
 #                           worker's model is projects.worker_model (sonnet) unless
 #                           --model says. Prints the address, the pane and where
-#                           it is, TAB-separated. Exits 0 done, 1 refused, 3 outside
-#                           a chat's pane
+#                           it is, TAB-separated. After a spawn the parent
+#                           subscribes to the child's idle notice and ends its
+#                           turn; the child answers with one message. Exits 0
+#                           done, 1 refused, 3 outside a chat's pane
 #   tagents close ADDRESS [--force]
 #                           end the chat of that address and every chat under it,
 #                           deepest first. Only its parent may; a chat that is
