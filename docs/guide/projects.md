@@ -50,7 +50,7 @@ tagents close shop-sal-123-report-editing-fix-the-toolbar
 One round, from the keyboard of the main chat of `shop`:
 
 1. Main runs `tagents spawn --role lead --title "SAL-123 report editing" --brief lead.md`. A window opens in the session `shop`, without taking the screen, and the command prints `shop-sal-123-report-editing`, the pane and `shop:3`.
-2. The lead reads its brief, plans, and runs `tagents spawn --role worker --title "fix the toolbar" --brief worker.md`. Its worker is `shop-sal-123-report-editing-fix-the-toolbar`. A title that gives an address a running chat has already gets `-2`, `-3` and so on.
+2. The lead reads its brief, plans, and runs `tagents spawn --role worker --title "fix the toolbar" --brief worker.md`. Its worker is `shop-sal-123-report-editing-fix-the-toolbar`. A title that gives an address that a project, a running chat or a kept brief copy has already gets `-2`, `-3` and so on.
 3. The lead subscribes to the worker's idle notice and ends its turn. When the worker is done it sends the lead one message: the outcome in the first line, then the evidence, then what is left. The lead does the same toward main.
 4. In the list the lead hangs under main with `◇`, the worker under the lead, each named by its title unless you typed a label for it. A worker whose lead is gone moves up under main, a lead whose main is gone is a row of its group.
 5. `tagents close shop-sal-123-report-editing` ends the worker first and then the lead. A chat that is working is not closed unless `--force` says so. Only the parent of a chat may close it. The tree files and the brief copies stay, so a closed chat resumes into its place.

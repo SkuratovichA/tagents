@@ -63,11 +63,11 @@ The main chat SHALL start with `TA_ROLE=main`, `TA_PROJECT` and `TA_ADDR` in its
 - **AND** a tab or a newline in a title becomes a space and a title is cut at 80 characters
 
 ### Requirement: The address of a chat
-The address of a lead SHALL be the project's name, a dash and the slug of its title; the address of a worker SHALL be its lead's address, a dash and the slug. A slug is the title in lower case with every run of characters other than letters and digits turned into one dash, at most 24 characters, and `chat` when nothing is left. An address a running chat already has SHALL get `-2`, `-3` and so on.
+The address of a lead SHALL be the project's name, a dash and the slug of its title; the address of a worker SHALL be its lead's address, a dash and the slug. A slug is the title in lower case with every run of other characters turned into one dash, at most 24 characters, `chat` when nothing is left. An address SHALL never be handed out twice: one that a project, a running chat or a kept brief copy has gets `-2`, `-3` and so on, and `project new` SHALL refuse a name that is a kept brief copy.
 
 #### Scenario: The same title twice
-- **WHEN** a lead with the title of a running lead is started
-- **THEN** its address is the first address with `-2` added
+- **WHEN** a lead with the title of a running or a closed lead is started
+- **THEN** its address is the first address with `-2` added and the first brief copy is untouched
 
 ### Requirement: The brief of a chat
 The brief SHALL be copied to `briefs/<address>.md` in the state directory, followed by a rule and a footer that says who started the chat, how to report back with a message to its parent, and for a lead how to start workers and how to wait for them. The first prompt of the chat SHALL tell it to read that copy.
@@ -77,14 +77,14 @@ The brief SHALL be copied to `briefs/<address>.md` in the state directory, follo
 - **THEN** the footer names the lead as the one to report to and does not tell the worker how to start workers
 
 ### Requirement: The model of a worker
-A worker SHALL start on `--model` when it is given, else on `projects.worker_model`, else on `sonnet`. A lead SHALL start with no model of its own unless `--model` is given.
+A worker SHALL start on `--model` when it is given, else on `projects.worker_model`, else on `sonnet`. A lead SHALL start with no model of its own unless `--model` is given. A model SHALL be letters, digits and `. _ : [ ] -`, not starting with a dash, or the spawn is refused.
 
 #### Scenario: The config
 - **WHEN** `[projects] worker_model = "haiku"` is set and a worker is started with no `--model`
 - **THEN** the chat is started with `--model haiku`
 
 ### Requirement: Ending a chat and what is under it
-`tagents close <address> [--force]` SHALL end the running chat of that address and every running chat under it, deepest first, and leave their tree files and brief copies, so that a closed chat resumes into its place. Only a chat above the target MAY close it. A chat in the state `working` SHALL stop the whole close unless `--force` is given.
+`tagents close <address> [--force]` SHALL end the running chat of that address and every running chat under it, deepest first, and leave their tree files and brief copies, so that a closed chat resumes into its place. Only a chat above the target MAY close it. A chat in the state `working` SHALL stop the whole close unless `--force` is given. A pane that does not end SHALL be named on standard error, the others still end, and the exit status is 1.
 
 #### Scenario: A lead and its worker
 - **WHEN** the main chat closes a lead that has a worker
