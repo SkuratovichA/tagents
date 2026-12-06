@@ -169,6 +169,50 @@ project_list() {
   done <"$PROJECTS"
 }
 
+# The directories a project can be made in: the repository roots of the chats on screen, running and closed, one per line.
+project_dirs() {
+  local d r
+  "$SELF" --list 2>/dev/null | LC_ALL=C awk -F"$TAB" '$5 != "" && $5 != "(unknown)" && substr($1, 1, 2) != "p:" { print $5 }' | LC_ALL=C sort -u |
+    while IFS= read -r d; do
+      [ -d "$d" ] || continue
+      r=$(repo_root "$d") || r=$d
+      printf '%s\n' "$r"
+    done | LC_ALL=C sort -u
+}
+
+# alt-n: the dialog that makes a project. A directory (picked from the chats the list knows, or typed), a name (empty is the directory's own) and, when the config asks, an account. Inline when there is no popup.
+ask_project() {  # <the row's directory>
+  local row=${1:-} out query sel dir name prof nl='
+'
+  if [ -d "$row" ]; then cd "$row" || true; fi
+  # shellcheck disable=SC2162
+  out=$(project_dirs | fzf --height=100% --layout=reverse --no-info --print-query --prompt='project dir> ' \
+          --header="the directory of the new project — pick one or type a path
+enter takes it · esc cancels") || return 0
+  query=${out%%$nl*}; sel=""
+  case $out in *"$nl"*) sel=${out#*$nl} ;; esac
+  dir=${sel:-$query}
+  [ -n "$dir" ] || return 0
+  dir=$(abs_dir "$(cfg_expand_dir "$dir")") || { notice "tagents: $dir is not a directory"; return 1; }
+  printf '\033[1mnew project in %s\033[0m\n' "$(tilde_of "$dir")"
+  printf '\033[90ma name (letters, digits, - and _) · empty line is %s\033[0m\n' "$(basename "$dir")"
+  # shellcheck disable=SC2162
+  IFS= read -e -t 300 -p 'name> ' name || return 0
+  prof=$(profile_for "$dir" "${name:-$(basename "$dir")}") || prof=""
+  if [ "$prof" = ask ]; then
+    prof=$(cfg_children claude.profiles | fzf --height=100% --layout=reverse --no-info --prompt='account> ' --header="which account does this project run on") || return 0
+  else
+    prof=""
+  fi
+  project_new "$dir" "$name" "$prof" >/dev/null
+}
+
+# The key's entry: the dialog as a popup, inline when there is none.
+set_new_project() {  # <the row's directory>
+  prompt 14 --ask-project "${1:-}" && return 0
+  ask_project "${1:-}"
+}
+
 # The bare verb: `tagents project new|forget …`.
 project_cmd() {
   local what=${1:-}

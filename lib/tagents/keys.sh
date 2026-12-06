@@ -38,7 +38,8 @@ keys ? K_KEYS
 quit ctrl-q K_QUIT
 order ctrl-o K_ORDER
 dir ctrl-d K_DIR
-collapse ctrl-f K_COLLAPSE"
+collapse ctrl-f K_COLLAPSE
+project alt-n K_PROJECT"
 KEYS_RESOLVED=''
 KEY_NOTES=''
 KEY_TAKEN=' '
@@ -182,6 +183,7 @@ keys_table() {  # key<TAB>verb<TAB>what it does
 "$K_ORDER${TAB}:order${TAB}rows by your last message, or back in window order" \
 "$K_DIR${TAB}dir${TAB}the directory new agents of this session start in" \
 "$K_COLLAPSE${TAB}:collapse${TAB}the list as a narrow column, or wide again — in the cockpit" \
+"$K_PROJECT${TAB}project${TAB}new project: a directory, a name and a main chat in a session of its own" \
 "esc${TAB}:quit${TAB}in the popup, close it — from the list itself, not from here" |
     LC_ALL=C awk -F"$TAB" 'length($1) > 0'
 }

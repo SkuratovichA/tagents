@@ -265,6 +265,7 @@ act() {
       case "$what" in
         open|goto) project_main_start "${pane#p:}"; return $? ;;
         kill) project_forget "${pane#p:}"; return $? ;;
+        project) ;;
         *) notice "tagents: that project has no chat running"; return 0 ;;
       esac ;;
     @*)
@@ -307,6 +308,7 @@ act() {
     pick)   nsess=$(row_session "$pane"); saved=$(session_dir "$nsess")
             if [ -n "$saved" ]; then new_agent_pick "$saved" "$nsess" exact; else new_agent_pick "$dir" "$nsess"; fi ;;
     dir)    set_session_dir "$pane" "$dir" ;;
+    project) set_new_project "$dir" ;;
     shell)  new_shell "$dir" "$(row_session "$pane")" ;;
     undock) undock "$pane" ;;
     kill)   kill_agent "$pane" "$sid" ;;
