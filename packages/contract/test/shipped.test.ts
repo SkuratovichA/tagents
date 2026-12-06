@@ -35,5 +35,5 @@ for (const plugin of PLUGINS) {
 
 test('the okb manifest starts its launcher', () => {
   const okb: unknown = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugins/okb/.claude-plugin/plugin.json'), 'utf8'));
-  assert.ok(strings(okb).some((s) => s === `${ROOT_VAR}bin/okb-mcp`), 'the okb manifest does not start bin/okb-mcp');
+  assert.ok(strings(okb).some((s) => s === `${ROOT_VAR}scripts/okb-mcp`), 'the okb manifest does not start scripts/okb-mcp');
 });
