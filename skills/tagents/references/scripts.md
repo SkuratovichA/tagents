@@ -142,6 +142,22 @@ stays worth reacting to.
                           stay. Refused while the session is up
   tagents project list    the projects, one line each; a line of projects.tsv
                           with other than four fields is named on stderr
+  tagents spawn --role lead|worker --title TEXT --brief FILE [--dir DIR] [--model ALIAS]
+                          from the shell of a project's main chat or lead: start
+                          a chat of its own in a new window of the project's
+                          session, told to read FILE. A main chat may start a
+                          lead or a worker, a lead a worker, nobody else. A
+                          worker's model is projects.worker_model (sonnet) unless
+                          --model says. Prints the address, the pane and where
+                          it is, TAB-separated. After a spawn the parent
+                          subscribes to the child's idle notice and ends its
+                          turn; the child answers with one message. Exits 0
+                          done, 1 refused, 3 outside a chat's pane
+  tagents close ADDRESS [--force]
+                          end the chat of that address and every chat under it,
+                          deepest first. Only its parent may; a chat that is
+                          working is left alone unless --force. Exits 0 done, 1
+                          refused, 3 outside a chat's pane
   tagents --profile-for DIR [SESSION]
                           which account those rules pick, without launching
                           anything. Prints a profile name or "ask"; exits 1
