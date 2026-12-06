@@ -46,21 +46,21 @@ launch_clear() {
 # The role, project, address, parent and title a chat of <sid> was started with, put where agent_cmd reads them. A chat with no tree file gets none, and the name is never set: a restart keeps the name the chat already has.
 tree_env() {  # <sid>
   launch_clear
-  [ -n "${1:-}" ] && [ -r "$STATE_DIR/tree/$1" ] || return 0
-  IFS="$TAB" read -r LAUNCH_ROLE LAUNCH_PROJECT LAUNCH_ADDR LAUNCH_PARENT LAUNCH_TITLE <"$STATE_DIR/tree/$1" || true
+  tree_read "${1:-}" || return 0
+  LAUNCH_ROLE=$TR_ROLE; LAUNCH_PROJECT=$TR_PROJECT; LAUNCH_ADDR=$TR_ADDR; LAUNCH_PARENT=$TR_PARENT; LAUNCH_TITLE=$TR_TITLE
   return 0
 }
 
 # The newest session id of the main chat of <name> whose transcript is still on the login <prof> runs on; nothing when there is none.
 project_last_main() {  # <name> <profile>
-  local name=$1 prof=${2:-} root f sid role proj
+  local name=$1 prof=${2:-} root f sid
   root=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
   if [ -n "$prof" ] && root=$(cfg_get "claude.profiles.$prof.config_dir"); then root=$(cfg_expand_dir "$root"); fi
   [ -d "$STATE_DIR/tree" ] || return 0
   for f in $(ls -t "$STATE_DIR/tree" 2>/dev/null); do
     sid=$f
-    IFS="$TAB" read -r role proj _ <"$STATE_DIR/tree/$sid" || true
-    [ "$role" = main ] && [ "$proj" = "$name" ] || continue
+    tree_read "$sid" || continue
+    [ "$TR_ROLE" = main ] && [ "$TR_PROJECT" = "$name" ] || continue
     resurrect_has_transcript "$root" "$sid" || continue
     printf '%s' "$sid"
     return 0
@@ -72,7 +72,7 @@ project_last_main() {  # <name> <profile>
 project_launch() {  # <name> <home> <session> <profile> [sid]
   local name=$1 home=$2 sess=$3 prof=${4:-} sid=${5:-} cmd
   if [ -n "$sid" ]; then
-    tree_env "$sid"
+    launch_clear
     LAUNCH_ROLE=main; LAUNCH_PROJECT=$name; LAUNCH_ADDR=$name
     cmd=$(agent_cmd "$prof" resume "$sid")
   else
@@ -97,6 +97,7 @@ project_new() {  # <dir> [name] [profile]
   esac
   [ "${#name}" -le "$PROJECT_NAME_MAX" ] || { project_refuse "tagents: a project name is at most $PROJECT_NAME_MAX characters"; return 1; }
   [ -z "$(project_get "$name")" ] || { project_refuse "tagents: $name is a project already"; return 1; }
+  [ ! -e "$STATE_DIR/briefs/$name.md" ] || { project_refuse "tagents: $name is the address of a chat that was started before, and its brief is kept"; return 1; }
   sess=$name
   if session_is_cockpit "$name"; then sess=$name-p; fi
   if tmux has-session -t "=$sess" 2>/dev/null; then
@@ -250,10 +251,8 @@ chat_here() {
   local sid
   [ -n "${TMUX_PANE:-}" ] || { echo "tagents: $1 runs in the shell of a chat inside tmux" >&2; return 3; }
   CH_ROLE=""; CH_PROJECT=""; CH_ADDR=""
-  [ -r "$STATE_DIR/${TMUX_PANE#%}.tsv" ] && IFS="$TAB" read -r _ _ sid _ <"$STATE_DIR/${TMUX_PANE#%}.tsv"
-  if [ -n "${sid:-}" ] && [ -r "$STATE_DIR/tree/$sid" ]; then
-    IFS="$TAB" read -r CH_ROLE CH_PROJECT CH_ADDR _ <"$STATE_DIR/tree/$sid" || true
-  fi
+  sid=$(pane_sid "$TMUX_PANE")
+  if tree_read "$sid"; then CH_ROLE=$TR_ROLE; CH_PROJECT=$TR_PROJECT; CH_ADDR=$TR_ADDR; fi
   [ -n "$CH_ADDR" ] && return 0
   project_refuse "tagents: only a project's main chat or a lead can start a chat, and only a parent can close one — this pane is neither"
   return 1
@@ -261,32 +260,32 @@ chat_here() {
 
 # Every chat the tree files know, one line each: address, parent's address, 1 when it runs (a live pane whose record names it) else 0, then the pane, its state and its role. The chats that do not run come first and the ones that do last, so a reader that keeps the last line of an address gets the running one.
 chat_table() {
-  local live f key sid st role proj addr par ttl run="" runsid=" "
+  local live f key sid st run="" runsid=" "
   live=$(live_set)
   while IFS= read -r f; do
     key=${f##*/}; key=${key%.tsv}
     case $key in s-*) continue ;; esac
     case $live in *" %$key "*) ;; *) continue ;; esac
-    IFS="$TAB" read -r _ st sid _ <"$f" || true
-    [ -n "$sid" ] && [ -r "$STATE_DIR/tree/$sid" ] || continue
-    IFS="$TAB" read -r role proj addr par ttl <"$STATE_DIR/tree/$sid" || true
+    sid=$(pane_sid "$key")
+    tree_read "$sid" || continue
+    IFS="$TAB" read -r _ st _ <"$f" || true
     runsid="$runsid$sid "
-    run="$run$addr$TAB$par${TAB}1$TAB%$key$TAB$st$TAB$role
+    run="$run$TR_ADDR$TAB$TR_PARENT${TAB}1$TAB%$key$TAB$st$TAB$TR_ROLE
 "
   done < <(state_files)
   for f in "$STATE_DIR"/tree/*; do
     [ -r "$f" ] || continue
     sid=${f##*/}
     case $runsid in *" $sid "*) continue ;; esac
-    IFS="$TAB" read -r role proj addr par ttl <"$f" || true
-    [ -n "$addr" ] && printf '%s\t%s\t0\t\t\t%s\n' "$addr" "$par" "$role"
+    tree_read "$sid" || continue
+    [ -z "$TR_ADDR" ] || printf '%s\t%s\t0\t\t\t%s\n' "$TR_ADDR" "$TR_PARENT" "$TR_ROLE"
   done
   printf '%s' "$run"
 }
 
 # `tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>]`, run from a chat's own shell: a new chat in a new window of the project's session, which knows its role, project, parent, title and brief. Prints the address, the pane and where it is. Exit 0 done, 1 refused, 3 not in a chat's pane.
 project_spawn() {
-  local role="" title="" brief="" dir="" model="" opt rc project rec home sess prof base slug addr n running copy idx
+  local role="" title="" brief="" dir="" model="" opt rc project rec home sess prof base addr n running names copy idx abs
   while [ $# -gt 0 ]; do
     case $1 in
       --role|--title|--brief|--dir|--model)
@@ -314,7 +313,8 @@ project_spawn() {
   title=${title:0:80}
   [ -n "$title" ] || { project_refuse "tagents: --title is empty"; return 1; }
   [ -f "$brief" ] && [ -r "$brief" ] || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
-  dir=$(abs_dir "${dir:-$PWD}") || { project_refuse "tagents: ${dir:-$PWD} is not a directory"; return 1; }
+  abs=$(abs_dir "${dir:-$PWD}") || { project_refuse "tagents: ${dir:-$PWD} is not a directory"; return 1; }
+  dir=$abs
   project=$CH_PROJECT
   rec=$(project_get "$project")
   [ -n "$rec" ] || { project_refuse "tagents: no project $project"; return 1; }
@@ -325,16 +325,25 @@ EOF
     model=$(cfg_get projects.worker_model) || model=""
     [ -n "$model" ] || model=sonnet
   fi
-  # The address is the parent's name for the part below it, made unique among the chats that run.
+  case $model in
+    -*|*[!]A-Za-z0-9._:[-]*) project_refuse "tagents: \"$model\" is not a model: letters, digits and . _ : [ ] - only, not starting with a dash"; return 1 ;;
+  esac
+  # The address is the parent's name for the part below it. It is taken when a project has that name, when a chat that runs has it, or when its brief copy exists (a closed chat keeps its copy, and a chat started a moment ago has no record yet). The copy is created empty and exclusively, so of two spawns that pick the same address one gets it and the other goes on to the next.
   base=$CH_ADDR-$(title_slug "$title")
   [ "$CH_ROLE" = main ] && base=$project-$(title_slug "$title")
   running=" $(chat_table | LC_ALL=C awk -F"$TAB" '$3 == 1 { printf "%s ", $1 }')"
+  names=" $(project_names | paste -sd' ' -) "
+  mkdir -p "$STATE_DIR/briefs" || { project_refuse "tagents: could not make $STATE_DIR/briefs"; return 1; }
   addr=$base; n=2
   while :; do
-    case $running in *" $addr "*) addr=$base-$n; n=$((n + 1)) ;; *) break ;; esac
+    copy="$STATE_DIR/briefs/$addr.md"
+    case $running$names in
+      *" $addr "*) ;;
+      *) [ ! -e "$copy" ] && (set -C; : >"$copy") 2>/dev/null && break ;;
+    esac
+    addr=$base-$n; n=$((n + 1))
   done
-  copy="$STATE_DIR/briefs/$addr.md"
-  mkdir -p "$STATE_DIR/briefs" && {
+  {
     cat -- "$brief"
     [ -z "$(tail -c 1 "$brief")" ] || printf '\n'
     printf '\n'
@@ -349,9 +358,9 @@ EOF
   window_line "$PROJECT_PANE" "$sess" "$idx"
 }
 
-# `tagents close <address> [--force]`: ends the running chat of that address and every running chat under it, deepest first, the way the kill dialog does after a yes. Only a parent of the chat may; a chat in the state working stops it unless --force. Tree files and brief copies stay, so a closed chat resumes into its place. Exit 0 done, 1 refused, 3 not in a chat's pane.
+# `tagents close <address> [--force]`: ends the running chat of that address and every running chat under it, deepest first, the way the kill dialog does after a yes. Only a parent of the chat may; a chat in the state working stops it unless --force. Tree files and brief copies stay, so a closed chat resumes into its place. Exit 0 done, 1 refused or a pane that did not end (named on standard error, the rest are still closed), 3 not in a chat's pane.
 project_close() {
-  local target="" force="" rc rows head members line depth pane addr st
+  local target="" force="" rc rows head members pane addr st failed=0
   while [ $# -gt 0 ]; do
     case $1 in
       --force) force=1 ;;
@@ -363,7 +372,7 @@ project_close() {
   [ -n "$target" ] || { echo "usage: tagents close <address> [--force]" >&2; return 1; }
   chat_here close; rc=$?
   [ "$rc" = 0 ] || return "$rc"
-  rows=$(chat_table | LC_ALL=C awk -F"$TAB" -v me="$CH_ADDR" -v t="$target" '
+  rows=$(chat_table | ME=$CH_ADDR T=$target LC_ALL=C awk -F"$TAB" 'BEGIN { me = ENVIRON["ME"]; t = ENVIRON["T"] }
     { par[$1] = $2; if ($3 == 1) { n++; ra[n] = $1; rp[$1] = $4; rs[$1] = $5 } }
     END {
       found = 0; mine = 0
@@ -383,7 +392,7 @@ project_close() {
   esac
   members=$(printf '%s\n' "$rows" | LC_ALL=C sed 1d | LC_ALL=C sort -t"$TAB" -k1,1nr)
   if [ -z "$force" ]; then
-    while IFS="$TAB" read -r depth pane addr st; do
+    while IFS="$TAB" read -r _ pane addr st; do
       [ "$st" = working ] || continue
       project_refuse "tagents: $addr is working — close it with --force, or wait for it"
       return 1
@@ -391,12 +400,14 @@ project_close() {
 $members
 EOF
   fi
-  while IFS="$TAB" read -r depth pane addr st; do
+  while IFS="$TAB" read -r _ pane addr st; do
     [ -n "$pane" ] || continue
-    end_agent "$pane" && printf 'closed\t%s\n' "$addr"
+    if end_agent "$pane"; then printf 'closed\t%s\n' "$addr"
+    else echo "tagents: could not end $addr (pane $pane)" >&2; failed=1; fi
   done <<EOF
 $members
 EOF
+  return $failed
 }
 
 # The bare verb: `tagents project new|forget …`.
