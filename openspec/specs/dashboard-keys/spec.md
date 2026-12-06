@@ -312,8 +312,12 @@ When the agent's window is in the session the viewport shows, the viewport SHALL
 - **THEN** nothing moves and the message `tagents: that chat is not joined to another window` is shown
 
 ### Requirement: The project key
-The verb `project` SHALL default to `alt-n` and open a dialog for a directory, a name and, when the rules ask, an account; it SHALL be listed in `tagents --keys`, in the `?` window and in `config.example.toml`.
+The verb `project` SHALL default to `alt-n` and open a dialog for a directory, a name and, when the rules ask, an account; it SHALL be listed in `tagents --keys`, in the `?` window and in `config.example.toml`. The directory is the typed text when it names an existing directory, else the highlighted row, else the typed text, which is refused as not a directory; Esc cancels and an empty list still takes a typed path.
 
 #### Scenario: The default
 - **WHEN** `tagents --keys` runs with no config
 - **THEN** the verb `project` is on `alt-n`
+
+#### Scenario: A typed path
+- **WHEN** the typed text is an existing directory that no row lists
+- **THEN** the project is made there

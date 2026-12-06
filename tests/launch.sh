@@ -808,5 +808,40 @@ ok "an unknown project is refused" 1 "$rc"
 run project >/dev/null 2>&1; rc=$?
 ok "a bare word is a usage line and exit 1" 1 "$rc"
 
+# ---------------------------------------------------------------------------
+t "D1-D5. the new-project dialog: a typed path, a picked row, a typed path that is nothing"
+# ---------------------------------------------------------------------------
+# No terminal: fzf runs in its filter mode (the text it is given is the query), and the name line comes on stdin.
+dialog() {  # <query> <name line> — the dialog, and its exit code in $rc
+  env TMUX="$SOCK,0,0" FZF_DEFAULT_OPTS="--filter=$1" bash "$TA" --ask-project "$ROOT" >/dev/null 2>"$OUT/d.err" <<<"$2"; rc=$?
+  sleep 0.5
+}
+home_of() { awk -F"$TAB" -v n="$1" '$1 == n { print $2 }' "$PJF"; }
+D1="$ROOT/personal/d1/fresh/path"; mkdir -p "$D1"
+clear_out
+dialog "$D1" "d1proj"
+ok "D1 a typed path that is in no row makes the project" "$D1" "$(home_of d1proj)"
+f=$(waitout) || f=/dev/null
+ok "D1 ...and its main chat runs there" "$D1" "$(field PWD "$f")"
+D2="$ROOT/personal/d2/dirname"; mkdir -p "$D2"
+dialog "$D2" ""
+ok "D2 an empty name is the directory's own" "$D2" "$(home_of dirname)"
+# A chat whose directory is a row of the list: the main chat of this project.
+D3="$ROOT/personal/d3/zqxrepo"; mkdir -p "$D3"
+run project new "$D3" d3seed >/dev/null 2>&1
+sleep 0.5
+dialog "zqxrepo" "d3proj"
+ok "D3 a typed text that is no directory picks the row it matches" "$D3" "$(home_of d3proj)"
+# A typed directory that has a row under it.
+D4="$ROOT/personal/d4"; mkdir -p "$D4/zqyrepo"
+run project new "$D4/zqyrepo" d4seed >/dev/null 2>&1
+sleep 0.5
+dialog "$D4" "d4proj"
+ok "D4 a typed directory wins over a row under it" "$D4" "$(home_of d4proj)"
+before=$(wc -l <"$PJF" | tr -d ' '); wins=$(tm list-windows -a | wc -l | tr -d ' ')
+dialog "no/such/zqwdir" "d5proj"
+ok "D5 a typed text that is nothing exits 1" 1 "$rc"
+ok "D5 ...adds no line to projects.tsv and opens no window" "$before $wins" "$(wc -l <"$PJF" | tr -d ' ') $(tm list-windows -a | wc -l | tr -d ' ')"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

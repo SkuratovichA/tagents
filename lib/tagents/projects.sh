@@ -182,16 +182,22 @@ project_dirs() {
 
 # alt-n: the dialog that makes a project. A directory (picked from the chats the list knows, or typed), a name (empty is the directory's own) and, when the config asks, an account. Inline when there is no popup.
 ask_project() {  # <the row's directory>
-  local row=${1:-} out query sel dir name prof nl='
+  local row=${1:-} out rc query sel dir typed name prof nl='
 '
   if [ -d "$row" ]; then cd "$row" || true; fi
+  # fzf exits 1 when the typed text matches no row and still prints it; only Esc (130) cancels.
   # shellcheck disable=SC2162
   out=$(project_dirs | fzf --height=100% --layout=reverse --no-info --print-query --prompt='project dir> ' \
-          --header="the directory of the new project — pick one or type a path
-enter takes it · esc cancels") || return 0
+          --header="type a directory or pick one of the list · enter makes the project there · esc cancels")
+  rc=$?
+  [ "$rc" = 130 ] && return 0
   query=${out%%$nl*}; sel=""
-  case $out in *"$nl"*) sel=${out#*$nl} ;; esac
-  dir=${sel:-$query}
+  case $out in *"$nl"*) sel=${out#*$nl}; sel=${sel%%$nl*} ;; esac
+  # The typed text when it is a directory, else the highlighted row, else the typed text (which then fails).
+  dir=""
+  [ -n "$query" ] && typed=$(abs_dir "$(cfg_expand_dir "$query")") && dir=$typed
+  [ -n "$dir" ] || dir=$sel
+  [ -n "$dir" ] || dir=$query
   [ -n "$dir" ] || return 0
   dir=$(abs_dir "$(cfg_expand_dir "$dir")") || { notice "tagents: $dir is not a directory"; return 1; }
   printf '\033[1mnew project in %s\033[0m\n' "$(tilde_of "$dir")"
