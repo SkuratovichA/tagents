@@ -111,11 +111,23 @@ profile_args() {  # <profile>
 # the default account, stated explicitly.
 agent_cmd() {  # <profile> <new|resume> [sid]
   local prof=${1:-} what=${2:-new} sid=${3:-}
-  local cdir="" cdset=0 cmd="" args="" pre="" k v out
+  local cdir="" cdset=0 cmd="" args="" pre="" k v out rolepre="" name=""
+
+  # A chat that belongs to a project is started with its place in the environment, and a new one with its name, its model and its first prompt after the name; a restart passes the place again and never those. Every value is quoted for the shell that tmux hands the string to: the title and the prompt are free text, and on a resume the rest comes from a tree file the hook filled from the pane's environment.
+  if [ -n "$LAUNCH_ROLE" ]; then
+    rolepre="TA_ROLE=$(cfg_quote "$LAUNCH_ROLE") TA_PROJECT=$(cfg_quote "$LAUNCH_PROJECT") TA_ADDR=$(cfg_quote "$LAUNCH_ADDR")"
+    [ -z "$LAUNCH_PARENT" ] || rolepre="$rolepre TA_PARENT=$(cfg_quote "$LAUNCH_PARENT")"
+    [ -z "$LAUNCH_TITLE" ] || rolepre="$rolepre TA_TITLE=$(cfg_quote "$LAUNCH_TITLE")"
+  fi
+  if [ "$what" != resume ]; then
+    [ -z "$LAUNCH_NAME" ] || name=" -n $(cfg_quote "$LAUNCH_NAME")"
+    [ -z "$LAUNCH_MODEL" ] || name="$name --model $(cfg_quote "$LAUNCH_MODEL")"
+    [ -z "$LAUNCH_PROMPT" ] || name="$name $(cfg_quote "$LAUNCH_PROMPT")"
+  fi
 
   if [ -z "$prof" ]; then
-    if [ "$what" = resume ]; then printf '%s %s' "$RESUME_CMD" "$sid"
-    else printf '%s' "$NEW_CMD"; fi
+    if [ "$what" = resume ]; then printf '%s%s %s' "${rolepre:+env $rolepre }" "$RESUME_CMD" "$sid"
+    else printf '%s%s%s' "${rolepre:+env $rolepre }" "$NEW_CMD" "$name"; fi
     return 0
   fi
 
@@ -146,6 +158,7 @@ agent_cmd() {  # <profile> <new|resume> [sid]
 
   pre='env -u CLAUDE_CONFIG_DIR'
   [ "$cdset" = 1 ] && [ -n "$cdir" ] && pre="$pre CLAUDE_CONFIG_DIR=$(cfg_quote "$cdir")"
+  [ -z "$rolepre" ] || pre="$pre $rolepre"
   case $prof in
     dir:*) ;;
     *)
@@ -171,7 +184,7 @@ agent_cmd() {  # <profile> <new|resume> [sid]
       args=$(profile_args "$prof")
       out="$cmd${args:+ $args}"
     fi
-    printf '%s %s' "$pre" "$out"
+    printf '%s %s%s' "$pre" "$out" "$name"
   fi
 }
 

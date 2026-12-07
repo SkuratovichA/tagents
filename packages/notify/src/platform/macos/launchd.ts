@@ -34,8 +34,8 @@ function esc(s: string): string {
 }
 
 // ThrottleInterval is the least time launchd leaves between two starts of the job, counted from the last start: a crash
-// after a long run restarts at once, a crash loop at most every 5 minutes. `run` exits 1 only when it fails to start,
-// and 0 when it deliberately does not run, which `SuccessfulExit: false` never restarts.
+// after a long run restarts at once, a crash loop at most every 5 minutes. `run` exits 1 when it fails to start
+// and 143 when a signal stops it, both restarted by `SuccessfulExit: false`, and 0 only when it deliberately does not run, which is never restarted.
 export function renderPlist(run: RunSpec, label: string = BUNDLE_ID, associatedId: string = BUNDLE_ID): string {
   const env = Object.entries(run.env)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))

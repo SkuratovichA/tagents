@@ -20,7 +20,7 @@ With Claude Code 2.1.275 or later the plugin SHALL be installable with `/plugin 
 - **THEN** the skill and the MCP server described below become available to sessions
 
 ### Requirement: The plugin gives a session the tagents skill
-The plugin SHALL ship one skill, `tagents`, in `skills/tagents/SKILL.md`. Its description SHALL say when to load it: driving tagents from a session or a script, and writing code or a plugin against `@tagents/core`, `@tagents/knowledge`, `@tagents/notify` or `@tagents/telegram`. Its body is a hand-written index that sends the reader to the generated reference for the surface in question.
+The plugin SHALL ship the skill `tagents` in `skills/tagents/SKILL.md`. Its description SHALL say when to load it: driving tagents from a session or a script, and writing code or a plugin against `@tagents/core`, `@tagents/knowledge`, `@tagents/notify` or `@tagents/telegram`. Its body is a hand-written index that sends the reader to the generated reference for the surface in question.
 
 #### Scenario: When it applies
 - **WHEN** a session opens, prompts, lists or aborts headless sessions, finds a past session, searches the knowledge documents with `okb`, reads cost with `tusage`, or calls a flag of the dashboard or of `tnotes`
@@ -50,18 +50,18 @@ The skill SHALL state four things: a verb the `tagents` script has no flag for i
 - **THEN** it learns that `tagents session list` and `tagents-core session list` are the same call, as the `cli-dispatch` capability specifies
 
 ### Requirement: The okb plugin registers the knowledge MCP server
-The manifest of the `okb` plugin SHALL register an MCP server `knowledge`, started as the command `sh` with the argument `${CLAUDE_PLUGIN_ROOT}/bin/okb-mcp`. Its tools are the four of the `knowledge` capability. A server of the same kind registered by hand with `claude mcp add` SHALL be removed, or the tools appear twice. The `tagents` plugin registers the other server, `tagents`.
+The manifest of the `okb` plugin SHALL register an MCP server `knowledge`, started as the command `sh` with the argument `${CLAUDE_PLUGIN_ROOT}/scripts/okb-mcp`. Its tools are the four of the `knowledge` capability. A server of the same kind registered by hand with `claude mcp add` SHALL be removed, or the tools appear twice. The `tagents` plugin registers the other server, `tagents`.
 
 #### Scenario: Registered by the manifest
 - **WHEN** the plugin is installed and a session starts
-- **THEN** a `knowledge` MCP server is started with `sh ${CLAUDE_PLUGIN_ROOT}/bin/okb-mcp`
+- **THEN** a `knowledge` MCP server is started with `sh ${CLAUDE_PLUGIN_ROOT}/scripts/okb-mcp`
 
 #### Scenario: Registered twice
 - **WHEN** a hand-made registration of the same server exists as well
 - **THEN** its tools appear twice
 
 ### Requirement: The server entry falls back to a server of its own
-The script `plugins/okb/bin/okb-mcp` SHALL join the session to the shared server of the `knowledge` capability. When `okb join` exits 0 on empty input it SHALL replace itself with `okb join`. After any other code it SHALL go on to `okb serve` and, when that prints an existing socket and `nc` is available, replace itself with `nc -U` on it, and else run `okb mcp`.
+The script `plugins/okb/scripts/okb-mcp` SHALL join the session to the shared server of the `knowledge` capability. When `okb join` exits 0 on empty input it SHALL replace itself with `okb join`. After any other code it SHALL go on to `okb serve` and, when that prints an existing socket and `nc` is available, replace itself with `nc -U` on it, and else run `okb mcp`.
 
 #### Scenario: The native program is installed
 - **WHEN** `okb join` exits 0 on empty input
@@ -574,14 +574,18 @@ The `tagents-knowledge` wrapper SHALL write one line to standard error that says
 - **THEN** the call is okb's, with the one line on standard error, and the launcher's fallbacks behave as before (`tests/knowledge-launcher.sh`)
 
 ### Requirement: The launcher lives in the plugin
-The launcher the `okb` manifest starts SHALL be the script `bin/okb-mcp` inside `plugins/okb`, so that it is shipped with that plugin. The digest of the plugin SHALL cover it.
+The launcher the `okb` manifest starts SHALL be the script `scripts/okb-mcp` inside `plugins/okb`, so that it is shipped with that plugin, and the plugin SHALL have no `bin/` folder. The digest of the plugin SHALL cover the launcher.
 
 #### Scenario: The manifest names the launcher
 - **WHEN** `plugins/okb/.claude-plugin/plugin.json` is read
-- **THEN** the `knowledge` server runs `sh ${CLAUDE_PLUGIN_ROOT}/bin/okb-mcp` and the file exists (`packages/contract` tests)
+- **THEN** the `knowledge` server runs `sh ${CLAUDE_PLUGIN_ROOT}/scripts/okb-mcp` and the file exists (`packages/contract` tests)
+
+#### Scenario: The validator reads the plugin
+- **WHEN** `claude plugin validate plugins/okb --strict` runs
+- **THEN** it exits 0, because no file sits in a `bin/` folder
 
 ### Requirement: okb is a plugin of its own and tagents depends on it
-The marketplace SHALL list a second plugin `okb`, whose manifest is `plugins/okb/.claude-plugin/plugin.json` and which registers the MCP server `knowledge` through `plugins/okb/bin/okb-mcp`. The `tagents` plugin SHALL declare `"dependencies": ["okb"]` with no version range and register the MCP server `tagents` only. `claude plugin validate --strict` SHALL accept both manifests. 
+The marketplace SHALL list a second plugin `okb`, whose manifest is `plugins/okb/.claude-plugin/plugin.json` and which registers the MCP server `knowledge` through `plugins/okb/scripts/okb-mcp`. The `tagents` plugin SHALL declare `"dependencies": ["okb"]` with no version range and register the MCP server `tagents` only. `claude plugin validate --strict` SHALL accept both manifests. 
 
 #### Scenario: One install brings both
 - **WHEN** `claude plugin install tagents@tagents` runs
@@ -610,3 +614,25 @@ Before the default build, `install.sh` SHALL add `--use-system-ca` to `NODE_OPTI
 - **WHEN** `TAGENTS_BUILD_CMD` is set
 - **THEN** the installer starts no node for this
 - **AND** the build sees `NODE_OPTIONS` as the caller left it
+
+### Requirement: The plugin gives a main chat and a lead the project-chats skill
+The plugin SHALL ship the skill `project-chats` in `skills/project-chats/SKILL.md`; its description SHALL say it is for a main chat or a lead of a project, before handing work to another chat, waiting for one, answering where things stand, or closing one.
+
+#### Scenario: What it teaches
+- **WHEN** a main chat or a lead loads it
+- **THEN** it says when a chat is better than a subagent, how to write a brief and start a chat, to subscribe to its idle notice, how to read `tagents tree`, to check a report and when to close a chat
+
+### Requirement: The session hook tells a chat of a project its role
+When `$TA_ROLE` is `main`, `lead` or `worker`, the SessionStart hook SHALL print after its usual text and an empty line one paragraph naming the role, project, address and parent; with a readable brief copy a lead's and a worker's names it; a main chat's and a lead's names the skill `project-chats`. The values are printed, never evaluated, and no process is started.
+
+#### Scenario: A lead
+- **WHEN** `TA_ROLE=lead` with a parent, an address and a readable brief copy under the state directory
+- **THEN** the paragraph has the parent, the address, the brief's path and the skill's name
+
+#### Scenario: A worker, or no brief copy
+- **WHEN** `TA_ROLE=worker`, or the brief copy cannot be read
+- **THEN** a worker's paragraph names neither the skill nor `tagents tree`, and without a copy there is no sentence about a brief
+
+#### Scenario: No role
+- **WHEN** `TA_ROLE` is unset or anything else, or the session is headless or outside a pane
+- **THEN** the output is what it was before, byte for byte

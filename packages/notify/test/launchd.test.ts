@@ -39,9 +39,8 @@ test('renderPlist sorts env keys and escapes & < > " \'', () => {
 
 test('renderPlist pins the exit-code contract: restart only after a failure, 5 minutes apart, at load, logs to the log file', () => {
   const x = renderPlist(run());
-  // A clean exit (0, which is what the run verb returns for a held lock, backend none, an unsupported OS and a stop
-  // signal) must not respawn the service: SuccessfulExit false means "restart only when the exit was not successful".
-  // A start that throws exits 1 and is restarted, at most every 5 minutes: a crash after a long run restarts at once.
+  // A clean exit (0, which is what the run verb returns for a held lock, backend none and an unsupported OS) must not respawn the service: SuccessfulExit false means "restart only when the exit was not successful".
+  // A stop by a signal exits 143 and is restarted too. A start that throws exits 1 and is restarted, at most every 5 minutes: a crash after a long run restarts at once.
   assert.ok(/<key>KeepAlive<\/key>\s*<dict>\s*<key>SuccessfulExit<\/key>\s*<false\/>\s*<\/dict>/.test(x));
   assert.ok(/<key>ThrottleInterval<\/key>\s*<integer>300<\/integer>/.test(x));
   assert.ok(/<key>RunAtLoad<\/key>\s*<true\/>/.test(x));

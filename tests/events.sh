@@ -825,5 +825,119 @@ for tool in Agent Task; do
   ok "...and the subagent's next event puts it back" "working|$tool" "$(rec_state)|$(rec_detail)"
 done
 
+t "t1. a main chat's first event files its place in the tree under its session id"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "tree/sid-1 is main, project, address, no parent and no title" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...one line" 1 "$(wc -l <"$S/tree/sid-1" 2>/dev/null | tr -d ' ')"
+ok "...the pane record still has seven fields" 7 "$(nf "$S/7.tsv")"
+ok "...no temp file is left in tree/" 0 "$(ls -A "$S/tree" 2>/dev/null | grep -c '^\.')"
+
+t "t2. /clear changes the session id in the same pane: the new id is filed and the first stays"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-2"}')" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "tree/sid-2 is written" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-2" 2>/dev/null)"
+ok "tree/sid-1 is kept" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...the pane record is still seven fields" 7 "$(nf "$S/7.tsv")"
+
+t "t3. a headless session and a child write nothing under tree/ whatever their environment says"
+fresh "$S"
+printf '%s' "$(payload Stop)" |
+  env -u TMUX_PANE PATH="$SHIM:$PATH" TMUX="$DEAD" TA_STATE_DIR="$S" TA_ROLE=main TA_PROJECT=p TA_ADDR=p sh "$HOOK" >/dev/null 2>&1
+ok "headless: no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+kid "" TA_ROLE=main TA_PROJECT=p TA_ADDR=p
+ok "child: no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+
+t "t4. a chat without TA_ROLE leaves no tree/ directory"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_PROJECT=p TA_ADDR=p
+run_hook "$HOOK" "$S" "$(payload Stop)"
+ok "no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+ok "...the record is written all the same" 7 "$(nf "$S/7.tsv")"
+
+t "t5. a chat started by a parent files its parent and its title, the fifth field"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a "TA_TITLE=the title"
+ok "E5 tree/sid-1 is role, project, address, parent and title" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}the title" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a
+ok "E6 without TA_TITLE the line ends in an empty fifth field" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+ok "...and has five fields" 5 "$(awk -F"$TAB" '{ print NF }' "$S/tree/sid-1")"
+
+t "u. a finished call keeps its argument, and a path in it is short"
+# PostToolUse stores "<Tool> ✓ <arg>" with the argument PreToolUse shows, and exactly "<Tool> ✓" when there is none. A path under cwd is relative to it, else under HOME it starts with ~.
+post_detail() {  # <tool> <tool_input json> [cwd] [HOME]
+  fresh "$S"
+  run_hook "$HOOK" "$S" "$(payload PostToolUse "$(jq -nc --arg t "$1" --argjson i "$2" --arg c "${3:-/work}" '{tool_name:$t,tool_input:$i,cwd:$c}')")" HOME="${4-/home/u}"
+  rec_detail
+}
+ok "A1 a Read under cwd keeps its file, relative" "Read ✓ app/reports/api.py" "$(post_detail Read '{"file_path":"/work/app/reports/api.py"}')"
+ok "A2 a question tool has no argument: exactly AskUserQuestion ✓" "AskUserQuestion ✓" "$(post_detail AskUserQuestion '{"questions":[{"question":"which?"}]}')"
+ok "A2 ...and so has ExitPlanMode" "ExitPlanMode ✓" "$(post_detail ExitPlanMode '{"plan":"# p"}')"
+ok "A2 ...and a PostToolUse with no input at all" "Read ✓" "$(post_detail Read '{}')"
+fresh "$S"
+ev PreToolUse '{"tool_name":"Bash","tool_input":{"command":"ls -la"},"tool_use_id":"b1"}'
+ok "A3 PreToolUse of Bash is Bash ls -la" "Bash ls -la" "$(rec_detail)"
+ev PostToolUse '{"tool_name":"Bash","tool_input":{"command":"ls -la"},"tool_use_id":"b1"}'
+ok "A3 ...and its PostToolUse is Bash ✓ ls -la" "Bash ✓ ls -la" "$(rec_detail)"
+ok "A4 under HOME and outside cwd: ~" "Read ✓ ~/docs/n.md" "$(post_detail Read '{"file_path":"/home/u/docs/n.md"}')"
+ok "A4 under neither: whole" "Read ✓ /etc/hosts" "$(post_detail Read '{"file_path":"/etc/hosts"}')"
+ok "A4 cwd plus one segment: that segment" "Read ✓ x.md" "$(post_detail Read '{"file_path":"/work/x.md"}')"
+ok "A4 a cwd that is a prefix only as a string leaves the path whole" "Read ✓ /a/bc/x" "$(post_detail Read '{"file_path":"/a/bc/x"}' /a/b)"
+ok "A4 a path key other than file_path: path is short too" "Grep ✓ src" "$(post_detail Grep '{"path":"/work/src"}')"
+ok "A4 a command is not touched" "Bash ✓ cat /work/x" "$(post_detail Bash '{"command":"cat /work/x"}')"
+ok "A4 PreToolUse is short as well" "Read lib/a.sh" "$(fresh "$S"; ev PreToolUse '{"tool_name":"Read","tool_input":{"file_path":"/work/lib/a.sh"}}'; rec_detail)"
+long=$(printf 'x%.0s' $(seq 1 200))
+d=$(post_detail Bash "$(jq -nc --arg c "$long" '{command:$c}')")
+ok "A5 a 200-character argument gives at most 90 characters" 1 "$([ "$(printf '%s' "$d" | jq -Rr 'length')" -le 90 ] && echo 1 || echo 0)"
+ok "A5 ...that still start with the tool and the mark" "Bash ✓ x" "$(printf '%s' "$d" | cut -c1-8)"
+
+ok "F2 the home directory itself is ~, as everywhere else" "Read ✓ ~" "$(post_detail Read '{"file_path":"/home/u"}')"
+ok "F2 a cwd that ends in a slash is the same directory" "Read ✓ x.md" "$(post_detail Read '{"file_path":"/work/x.md"}' /work/)"
+ok "F2 a cwd of / shortens nothing against the cwd" "Read ✓ /etc/hosts" "$(post_detail Read '{"file_path":"/etc/hosts"}' /)"
+ok "F2 ...and a path under HOME still gets its ~" "Read ✓ ~/n.md" "$(post_detail Read '{"file_path":"/home/u/n.md"}' /)"
+ok "F2 with no HOME nothing is shortened" "Read ✓ /home/u/n.md" "$(post_detail Read '{"file_path":"/home/u/n.md"}' /work '')"
+elong=$(printf 'é%.0s' $(seq 1 200))
+d=$(post_detail Bash "$(jq -nc --arg c "$elong" '{command:$c}')")
+ok "F3 a 200-character argument of é gives at most 90 characters" 1 "$([ "$(printf '%s' "$d" | jq -Rr 'length')" -le 90 ] && echo 1 || echo 0)"
+starts=0; case "$d" in 'Bash ✓ éé'*) starts=1 ;; esac
+ok "...that start with the tool, the mark and the argument" 1 "$starts"
+
+t "u2. is_fin follows the new form"
+done_turn
+agpre a1
+ev PostToolUse '{"agent_id":"a1","tool_name":"Read","tool_input":{"file_path":"x"},"tool_use_id":"t-a1"}'
+ask
+ok "A6 a subagent whose file holds Read ✓ x is not a call in flight" 0 "$(perm_has)"
+fresh "$S"
+ev UserPromptSubmit '{"prompt":"go"}'
+ev PreToolUse '{"tool_name":"Bash","tool_input":{"command":"ls"},"tool_use_id":"b8"}'
+ev PostToolUse '{"tool_name":"Bash","tool_input":{"command":"ls"},"tool_use_id":"b8"}'
+ok "A6 the record holds Bash ✓ ls" "Bash ✓ ls" "$(rec_detail)"
+agpre a1
+ask
+ok "A6 ...a finished call: the warning is remembered" 1 "$(perm_has)"
+done_turn
+mkdir -p "$S/sub"; printf '%s\tall good ✓\n' "$(date +%s)" >"$S/sub/7.a9"
+ask
+ok "A6 a sub file that is the text all good ✓ is still a call in flight" " a9 " "$(sed -n 3p "$P")"
+done_turn
+mkdir -p "$S/sub"; printf '%s\tRead ✓ a b\n' "$(date +%s)" >"$S/sub/7.a9"
+ask
+ok "A6 ...and Read ✓ a b is a finished one" 0 "$(perm_has)"
+
+done_turn
+ev PreToolUse '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"echo ✓"},"tool_use_id":"t-e1"}'
+ask
+ok "F3 a PreToolUse of Bash echo ✓ is a call in flight" " a1 " "$(sed -n 3p "$P")"
+
+t "u3. a late PostToolUse with an argument still does not overwrite a newer state"
+fresh "$S"
+ev UserPromptSubmit '{"prompt":"go"}'
+ev PreToolUse '{"tool_name":"Read","tool_input":{"file_path":"/work/a"},"tool_use_id":"l1"}'
+ev UserPromptSubmit '{"prompt":"next"}'
+ev Stop
+ev PostToolUse '{"tool_name":"Read","tool_input":{"file_path":"/work/a"},"tool_use_id":"l1"}'
+ok "A7 a late PostToolUse after Stop leaves the session done" done "$(rec_state)"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

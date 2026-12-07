@@ -260,6 +260,14 @@ act() {
           fi
           return 0 ;;
       esac ;;
+    p:*)
+      # A PROJECT WITH NO SESSION: one dim header and no pane. Enter brings the main chat back, the kill key forgets the project, and nothing else has a chat to act on.
+      case "$what" in
+        open|goto) project_main_start "${pane#p:}"; return $? ;;
+        kill) project_forget "${pane#p:}"; return $? ;;
+        project) ;;
+        *) notice "tagents: that project has no chat running"; return 0 ;;
+      esac ;;
     @*)
       # A window that runs no chat: only selecting it and closing it make sense.
       case "$what" in
@@ -300,6 +308,7 @@ act() {
     pick)   nsess=$(row_session "$pane"); saved=$(session_dir "$nsess")
             if [ -n "$saved" ]; then new_agent_pick "$saved" "$nsess" exact; else new_agent_pick "$dir" "$nsess"; fi ;;
     dir)    set_session_dir "$pane" "$dir" ;;
+    project) set_new_project "$dir" ;;
     shell)  new_shell "$dir" "$(row_session "$pane")" ;;
     undock) undock "$pane" ;;
     kill)   kill_agent "$pane" "$sid" ;;

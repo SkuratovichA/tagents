@@ -75,16 +75,16 @@ fn a_stop_that_was_requested_wins_over_a_failed_start() {
     let (rig, _messages) = Rig::new();
     rig.stop.stop();
     let code = fail("why", &rig.stop, &rig.lock, &rig.log, || {});
-    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(code, ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(rig.log.lines(), Vec::<String>::new());
     assert!(!rig.lock_held());
 }
 
 #[test]
-fn a_stop_that_lands_during_the_close_of_a_failed_start_exits_0() {
+fn a_stop_that_lands_during_the_close_of_a_failed_start_exits_as_a_stop() {
     let (rig, _messages) = Rig::new();
     let code = fail("why", &rig.stop, &rig.lock, &rig.log, || rig.stop.stop());
-    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(code, ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(rig.log.lines(), ["could not start: why"]);
     assert!(!rig.lock_held());
 }
@@ -189,4 +189,18 @@ fn the_path_wins_over_the_root() {
 #[test]
 fn the_host_is_named() {
     assert!(!hostname().is_empty());
+}
+
+#[test]
+fn a_stop_by_a_signal_is_not_a_zero_exit_and_a_deliberate_leave_is() {
+    let (rig, _messages) = Rig::new();
+    rig.stop.stop();
+    let stopped = fail("why", &rig.stop, &rig.lock, &rig.log, || {});
+    let left = leave("backend none: nothing to post", &rig.lock, &rig.log);
+    assert_eq!(stopped, ExitCode::from(STOPPED_BY_SIGNAL));
+    assert_eq!(left, ExitCode::SUCCESS);
+    assert_ne!(
+        STOPPED_BY_SIGNAL, 0,
+        "launchd restarts only a non-zero exit"
+    );
 }

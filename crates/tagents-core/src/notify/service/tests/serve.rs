@@ -84,12 +84,12 @@ impl Feed for Stubborn<'_> {
 }
 
 #[test]
-fn a_stop_ends_with_the_stream_off_the_lock_released_and_exit_0() {
+fn a_stop_ends_with_the_stream_off_the_lock_released_and_exit_143() {
     let (rig, messages) = Rig::new();
     let daemon = rig.daemon(Shown::default(), || {});
     assert!(rig.events_on(), "the stream is on while the service runs");
     rig.sender.send(Message::Stop).unwrap();
-    assert_eq!(serve(messages, daemon), ExitCode::SUCCESS);
+    assert_eq!(serve(messages, daemon), ExitCode::from(STOPPED_BY_SIGNAL));
     assert!(!rig.events_on(), "the stream is off after the stop");
     assert!(!rig.lock_held(), "the lock is released");
     assert_eq!(
@@ -106,7 +106,7 @@ fn a_lock_that_is_not_ours_survives_the_stop() {
     // Another service took the lock over while this one ran.
     fs::write(rig.lock.file(), "1\n").unwrap();
     rig.sender.send(Message::Stop).unwrap();
-    assert_eq!(serve(messages, daemon), ExitCode::SUCCESS);
+    assert_eq!(serve(messages, daemon), ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(fs::read_to_string(rig.lock.file()).unwrap(), "1\n");
 }
 
@@ -118,7 +118,7 @@ fn a_line_in_the_events_file_is_a_notice_and_a_stop_removes_the_switch() {
     rig.append(&stop_line("12"));
     rig.sender.send(Message::Wake(Key::Events)).unwrap();
     rig.sender.send(Message::Stop).unwrap();
-    assert_eq!(serve(messages, daemon), ExitCode::SUCCESS);
+    assert_eq!(serve(messages, daemon), ExitCode::from(STOPPED_BY_SIGNAL));
     let lines = rig.log.lines();
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
@@ -139,7 +139,7 @@ fn a_wake_queued_behind_a_tripped_stop_is_dropped() {
     rig.append(&stop_line("12"));
     rig.stop.stop();
     rig.sender.send(Message::Wake(Key::Events)).unwrap();
-    assert_eq!(serve(messages, daemon), ExitCode::SUCCESS);
+    assert_eq!(serve(messages, daemon), ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(shown.kinds(), Vec::<String>::new());
     assert!(!rig.lock_held());
 }
@@ -157,7 +157,7 @@ fn an_options_wake_reloads_and_the_next_event_posts_nothing_for_a_kind_that_is_o
         sender.send(Message::Wake(Key::Events)).unwrap();
         sender.send(Message::Stop).unwrap();
     });
-    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(code, ExitCode::from(STOPPED_BY_SIGNAL));
     let lines = rig.log.lines();
     assert_eq!(
         lines
@@ -182,7 +182,7 @@ fn stopping_precedes_the_notice_of_a_post_in_flight() {
     let (code, posted) = serve_with_a_post_in_flight(&rig, messages, move || {
         signalling.signal("SIGTERM");
     });
-    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(code, ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(posted, ["turn_done"], "the post in flight lands");
     let lines = rig.log.lines();
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -276,7 +276,7 @@ fn a_feed_that_will_not_close_is_a_line_and_the_lock_is_still_released() {
     let feed = Box::new(Stubborn(FollowerFeed::new(&rig.arming, &rig.state())));
     let daemon = rig.daemon_over(feed, Shown::default(), || {});
     rig.sender.send(Message::Stop).unwrap();
-    assert_eq!(serve(messages, daemon), ExitCode::SUCCESS);
+    assert_eq!(serve(messages, daemon), ExitCode::from(STOPPED_BY_SIGNAL));
     assert_eq!(rig.log.lines(), ["drain failed the watch would not close"]);
     assert!(!rig.lock_held());
 }
