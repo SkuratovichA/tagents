@@ -534,7 +534,9 @@ ok "the verbs come in the spec's order, then the esc line" \
    "open beside new pick shell goto send rename undock kill :tree :preview :refresh :columns :usage :closed :none :quit :order dir :collapse project :quit" \
    "$(run --keys | cut -f2 | paste -s -d ' ' -)"
 
-ok "U1 the new-project verb is on alt-n, after every other verb" "alt-n" "$(run --keys | LC_ALL=C awk -F'\t' '$2 == "project" { print $1 }')"
+ok "U1 the new-project verb is on +, after every other verb" "+" "$(run --keys | LC_ALL=C awk -F'\t' '$2 == "project" { print $1 }')"
+# A Mac's terminal sends Option as a character unless it is set to send it as Alt, so a default on alt- is a key its owner cannot press.
+ok "U1 no default is an alt- key" "" "$(run --keys | LC_ALL=C awk -F'\t' '$1 ~ /^alt-/ { print $2 }' | paste -s -d ' ' -)"
 has "the ? line describes the cockpit's keys" "cockpit" "$(run --keys | LC_ALL=C awk -F'\t' '$2 == ":none"')"
 
 # AND IT REALLY RUNS THE KEY. Undock, end to end: a chat joined beside another
