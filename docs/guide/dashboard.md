@@ -131,7 +131,7 @@ A layout saved by an earlier version can bring back idle shells titled `tagents-
 
 ## Projects
 
-`alt-n` (the `project` key) makes a tmux session a project: a name, a home directory and a main chat, marked `◆` and first in its group. [How projects work](./projects).
+`+` (the `project` key) makes a tmux session a project: a name, a home directory and a main chat, marked `◆` and first in its group. [How projects work](./projects).
 
 ## Tags
 

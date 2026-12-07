@@ -10,7 +10,7 @@ tagents project new ~/git/shop web       # ...or web
 tagents project new ~/git/shop web work  # ...on the work account
 ```
 
-Or press `alt-n` in the dashboard: pick a directory from the chats the list already knows (or type a path), give it a name, and the main chat starts.
+Or press `+` in the dashboard: pick a directory from the chats the list already knows (or type a path), give it a name, and the main chat starts.
 
 What happens for `tagents project new ~/git/shop`:
 
@@ -19,7 +19,7 @@ What happens for `tagents project new ~/git/shop`:
 3. One line is written to `projects.tsv`: the name, the home directory, the session and the account.
 4. The command prints `shop`, the new pane and where it is (`shop:1`).
 
-A name is letters, digits, `-` and `_`, up to 40 characters, and does not start with `-` (a tool would read it as an option). A name that is already a project or a tmux session is refused, and nothing is created. When the dashboard's own session has the name, the project's session is `<name>-p`. When your rules say to ask which account, the command exits 2 and names the accounts; the `alt-n` dialog asks you instead.
+A name is letters, digits, `-` and `_`, up to 40 characters, and does not start with `-` (a tool would read it as an option). A name that is already a project or a tmux session is refused, and nothing is created. When the dashboard's own session has the name, the project's session is `<name>-p`. When your rules say to ask which account, the command exits 2 and names the accounts; the `+` dialog asks you instead.
 
 ## What the list shows
 

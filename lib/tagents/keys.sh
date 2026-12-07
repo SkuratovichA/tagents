@@ -18,6 +18,10 @@
 #
 # closed is ctrl-y and not the ctrl-b it was born with: ctrl-b is the tmux
 # prefix on a default install, so it never reached the list at all.
+#
+# project is + and not the alt-n it was born with: a Mac's terminal sends
+# Option as a character unless it is set to send it as Alt, so the key never
+# reached the list there either. No default is an alt- key.
 KEY_DEFAULTS="open enter K_OPEN
 beside ctrl-s K_BESIDE
 new ctrl-n K_NEW
@@ -39,7 +43,7 @@ quit ctrl-q K_QUIT
 order ctrl-o K_ORDER
 dir ctrl-d K_DIR
 collapse ctrl-f K_COLLAPSE
-project alt-n K_PROJECT"
+project + K_PROJECT"
 KEYS_RESOLVED=''
 KEY_NOTES=''
 KEY_TAKEN=' '

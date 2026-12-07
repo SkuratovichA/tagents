@@ -193,7 +193,7 @@ project_dirs() {
     done | LC_ALL=C sort -u
 }
 
-# alt-n: the dialog that makes a project. A directory (picked from the chats the list knows, or typed), a name (empty is the directory's own) and, when the config asks, an account. Inline when there is no popup.
+# The project key (+ by default): the dialog that makes a project. A directory (picked from the chats the list knows, or typed), a name (empty is the directory's own) and, when the config asks, an account. Inline when there is no popup.
 ask_project() {  # <the row's directory>
   local row=${1:-} out rc query sel dir typed name prof nl='
 '
