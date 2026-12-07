@@ -276,7 +276,7 @@
 # were before it existed.
 #
 # ANY OF THESE COLUMNS CAN GO. ctrl-w opens a small window with a checkmark per
-# column — badge, ctx, cost, model, acct, loc — where enter toggles the one
+# column — badge, ctx, cost, model, acct, loc, detail — where enter toggles the one
 # under the cursor and the list reloads behind it, picker still open. Hiding
 # `cost` takes every figure in dollars with it: the column, the ⑂ share and the
 # project header's /5h total. What is hidden is one key per line in

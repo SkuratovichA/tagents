@@ -30,6 +30,13 @@ Sessions are grouped by project. Each group has a header, and each session is a 
 | model | the model the session is set to now |
 | account | the full name of the login, when there is room for it |
 | pane | the tmux pane id (`%3`), or `headless` or `child` for a session with no pane of its own |
+| detail | what the chat is doing: its prompt, its question, or its last tool call with the file or the command. `Read` while the call runs, `Read ✓` after it, then the same argument: `Read ✓ app/reports/api.py`. A path is relative to the chat's directory, or starts with `~`. An MCP tool shows under its own name: `add_comment`, not `mcp__team-tasks__add_comment`. It can be hidden, see [Hiding columns](#hiding-columns) |
+
+```
+● 1:54  salon-reach   Read ✓ app/reports/api.py
+● 0:12  git           add_comment
+● 0:40  shop          Bash ✓ pnpm test --filter api
+```
 
 A group header carries the project's directory, a tally of its states (`⚠1 ✓1 ●1`) and, when cost is on, the project's `/5h` burn (`$31.4/5h`), an estimate. `⑂2` after a row is the number of subagents the session has running.
 
@@ -149,7 +156,7 @@ The dashboard is one way to find an agent. `prefix+w`, the status bar and `tmux 
 
 ## Hiding columns
 
-`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
+`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
 
 Hiding `cost` takes **every** figure in dollars with it: the column, the `⑂` subagent share and the project header's `/5h` total. Money you are not currently spending against a limit is the distraction this exists for. The subagent *count* (`⑂2`) is not money and stays. Nothing is ever reordered: the freed width goes to the detail column, exactly as it does when the pane itself is narrow.
 
