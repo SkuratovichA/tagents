@@ -8,6 +8,7 @@ A version here is a release of `tagents-core`: the tag `v<version>`, where the v
 
 ### Added
 
+- The plugin's MCP server makes a project and runs its chats: `tagents_project_new`, `tagents_project_list` and `tagents_project_forget` for the projects, `tagents_spawn`, `tagents_tree` and `tagents_close` for the chats of one, and the `tagents` skill says when to use them; `tagents spawn` also takes its options as `--role=lead`.
 - A working row in the list says what its chat did last: a finished call keeps its file or command (`Read ✓ app/reports/api.py`), a path is relative to the chat's directory or starts with `~`, an MCP tool shows under its own name, and `detail` is a column the `ctrl-w` dialog can hide.
 - A chat of a project is told its role, project, address, parent and brief at every session start and taught the job by the skill `project-chats`; `tagents tree` lists the chats below the caller with their state, seconds, session, title and what each is doing; `tagents spawn` warns on standard error when the account holds or refuses messages from other sessions (`crossSessionInbound`), and a lead's brief names `tagents tree`.
 - A chat of a project can start chats of its own: `tagents spawn --role lead|worker --title <text> --brief <file>` from the main chat or a lead, and `tagents close <address>` ends a chat and everything under it. The list draws a lead under main with `◇` and a worker under its lead, named by the title; a restart or a reboot keeps the place. `[projects] worker_model` (`sonnet`) is the model a worker starts on.

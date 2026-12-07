@@ -151,8 +151,9 @@ stays worth reacting to.
                           --model says. Prints the address, the pane and where
                           it is, TAB-separated. After a spawn the parent
                           subscribes to the child's idle notice and ends its
-                          turn; the child answers with one message. Exits 0
-                          done, 1 refused, 3 outside a chat's pane
+                          turn; the child answers with one message. An option
+                          is also taken as --role=lead. Exits 0 done, 1
+                          refused, 3 outside a chat's pane
   tagents close ADDRESS [--force]
                           end the chat of that address and every chat under it,
                           deepest first. Only its parent may; a chat that is

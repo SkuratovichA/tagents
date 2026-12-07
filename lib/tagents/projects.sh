@@ -340,6 +340,7 @@ project_spawn() {
   local role="" title="" brief="" dir="" model="" opt rc project rec home sess prof base addr n running names copy idx abs
   while [ $# -gt 0 ]; do
     case $1 in
+      --role=*|--title=*|--brief=*|--dir=*|--model=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
       --role|--title|--brief|--dir|--model)
         [ $# -ge 2 ] || { project_refuse "tagents: $1 needs a value"; return 1; }
         opt=$1

@@ -41,20 +41,22 @@ interface HelpVerb {
   readonly verb: string;
   /** the usage tokens after the verb, as the help prints them: `DIR`, `[PROFILE]` */
   readonly tokens: readonly string[];
-  /** the flags the usage line prints in brackets, without the dashes: `detach` for `[--detach]` */
+  /** the flags the usage line prints, bare or in brackets, without the dashes: `detach` for `[--detach]`, `role` for `--role` */
   readonly flags: readonly string[];
 }
 
-const FLAG = /^\[--([a-z][a-z-]*)\]$/;
+const FLAG = /^\[?--([a-z][a-z-]*)\]?$/;
 
-/** The `  tagents <verb> …` lines of the help; the line that is the bare command (the dashboard) is not a verb. */
+/** The `  tagents <verb> …` lines of the help (a verb is `--new`, `update`, `spawn`, `close`, `tree` or `project` and a word after it); the line that is the bare command (the dashboard) is not a verb. */
 function helpVerbs(help: string): HelpVerb[] {
   const verbs: HelpVerb[] = [];
   for (const line of help.split('\n')) {
     if (!line.startsWith('  tagents ')) continue;
     const usage = (line.trim().split(/ {2,}/)[0] ?? '').split(' ').slice(1);
-    const [verb, ...all] = usage;
-    if (verb === undefined || !/^(--|update$|<verb>$)/.test(verb)) continue;
+    const [first, ...others] = usage;
+    if (first === undefined || !/^(--|update$|<verb>$|spawn$|close$|tree$|project$)/.test(first)) continue;
+    // `project` is a word of its own and the verb is the two: `project new`.
+    const [verb, ...all] = first === 'project' ? [`project ${others[0] ?? ''}`, ...others.slice(1)] : [first, ...others];
     const rest = all.filter((token) => !FLAG.test(token));
     const flags = all.flatMap((token) => FLAG.exec(token)?.[1] ?? []);
     verbs.push({ verb, flags, tokens: rest.filter((token, i) => rest.slice(0, i + 1).every((t) => /^\[?[A-Z][A-Z-]*\]?$/.test(t))) });
