@@ -10,6 +10,8 @@
 #
 # The loop that follows a link by hand (setup_real) is the one copy of the loop in the entry point of ./tagents that runs before any module is loaded and cannot be shared; tests/setup.sh pins the two against each other.
 #
+# `tagents setup --plugins` is the other mode and touches no settings.json: it brings the Claude Code plugins that are installed (the ones of .claude-plugin/marketplace.json of this checkout) to the versions this checkout holds, in every config directory setup_dirs names, and installs none that is missing. A plugin is updated only where its version differs from the checkout's, because every `claude plugin update` fires the session hooks once, even one that changes nothing; a run with nothing to do calls only `claude plugin list --json`. The default account is the one with CLAUDE_CONFIG_DIR unset: Claude Code reads its global config from another file when the variable names ~/.claude, so for that directory claude runs with the variable removed.
+#
 # Part of ./tagents; `tagents --help` is the model this implements.
 
 SETUP_NL=$'\n'
@@ -17,12 +19,15 @@ SETUP_NL=$'\n'
 setup_usage() {
   cat <<'EOF'
 usage: tagents setup [--check] [--statusline] [--config-dir DIR]... [--hooks-dir DIR]... [--quiet]
+       tagents setup --plugins [--check] [--config-dir DIR]... [--quiet]
 
 Register tagents' Claude Code hooks and status line in settings.json, adding to what is there and never replacing it.
+With --plugins, touch no settings.json: bring the installed Claude Code plugins (tagents, okb) to the versions of this checkout, in every config directory. A plugin that is not installed is not installed, one that is newer than the checkout or installed by an administrator (scope managed) is left alone.
 
-  --check           say what would be added and write nothing; exit 1 while anything is missing
+  --check           say what would be added (with --plugins: which plugin is behind) and write nothing; exit 1 while anything is missing
+  --plugins         update the plugins instead; cannot be combined with --statusline or --hooks-dir
   --statusline      replace a status line of your own with tagents' one (the old file is kept)
-  --config-dir DIR  set up DIR/settings.json instead of ~/.claude, $CLAUDE_CONFIG_DIR and the profiles (repeatable)
+  --config-dir DIR  set up DIR/settings.json (with --plugins: look at the plugins of DIR) instead of ~/.claude, $CLAUDE_CONFIG_DIR and the profiles (repeatable)
   --hooks-dir DIR   a directory that may hold the hook scripts (repeatable; install.sh passes its own)
   --quiet           print only refusals and errors
 EOF
@@ -311,14 +316,197 @@ setup_one() {  # <config dir>
   return 1
 }
 
+# Every config directory setup_dirs names, each physical directory once, <function> run on the ones that exist. A missing named one is an error, a missing default one a note. Returns 1 when anything failed.
+setup_each() {  # <function> <what is said when there is no directory>
+  local fn=$1 none=$2 kind dir why key list rc=0 found=0 seen_dirs=''
+  list=$(setup_dirs)
+  while IFS="$US" read -r kind dir why <&3; do
+    [ -n "$dir" ] || continue
+    key=$(setup_phys "$dir")
+    case "$SETUP_NL$seen_dirs$SETUP_NL" in *"$SETUP_NL$key$SETUP_NL"*) continue ;; esac
+    seen_dirs=$seen_dirs${seen_dirs:+$SETUP_NL}$key
+    if [ ! -d "$dir" ]; then
+      if [ "$kind" = named ]; then
+        setup_err "$(tilde_of "$dir"): there is no such directory"; rc=1
+      else
+        setup_say "$(tilde_of "$dir")${why:+ ($why)}: no such directory, skipped"
+      fi
+      continue
+    fi
+    found=1
+    "$fn" "$dir" || rc=1
+  done 3<<EOF
+$list
+EOF
+  [ "$found" = 1 ] || [ "$rc" = 1 ] || setup_say "$none"
+  return "$rc"
+}
+
+# claude for one config directory, from <cwd>, with stdin from /dev/null, its output kept in $SETUP_SCRATCH/cout and $SETUP_SCRATCH/cerr. The default account is the one with CLAUDE_CONFIG_DIR unset, so the directory that is ~/.claude gets claude without the variable and every other one gets it set.
+setup_claude() {  # <config dir> <cwd> <claude arguments…>
+  local d=$1 cwd=$2
+  shift 2
+  if [ "$(setup_phys "$d")" = "$(setup_phys "$HOME/.claude")" ]; then
+    ( cd "$cwd" && env -u CLAUDE_CONFIG_DIR claude "$@" ) </dev/null >"$SETUP_SCRATCH/cout" 2>"$SETUP_SCRATCH/cerr"
+  else
+    ( cd "$cwd" && env CLAUDE_CONFIG_DIR="$d" claude "$@" ) </dev/null >"$SETUP_SCRATCH/cout" 2>"$SETUP_SCRATCH/cerr"
+  fi
+}
+
+# What a failed claude said, the first lines of it, under the error line.
+setup_claude_said() {
+  cat "$SETUP_SCRATCH/cerr" "$SETUP_SCRATCH/cout" 2>/dev/null | sed -n '1,5p' | sed 's/^/    /' >&2
+}
+
+# The plugin list of a config directory into $SETUP_SCRATCH/list, which has to be a JSON array. 1 with the error said when it is not.
+setup_plg_list() {  # <config dir> <label>
+  if ! setup_claude "$1" "$HOME" plugin list --json; then
+    setup_err "$2: claude plugin list failed"; setup_claude_said; return 1
+  fi
+  if ! jq -e 'type == "array"' "$SETUP_SCRATCH/cout" >/dev/null 2>&1; then
+    setup_err "$2: claude plugin list --json did not print a JSON array"; setup_claude_said; return 1
+  fi
+  cp "$SETUP_SCRATCH/cout" "$SETUP_SCRATCH/list"
+}
+
+# The entries of $SETUP_SCRATCH/list that are a plugin of the marketplace and that the checkout names, one `id<US>scope<US>version<US>wanted<US>project folder` line each.
+setup_plg_entries() {
+  jq -r --arg m "$SETUP_PLG_MARKET" --argjson want "$SETUP_PLG_WANT" '
+    .[] | objects | (.id // "") as $id
+    | select($id | endswith("@" + $m))
+    | ($id | .[0:(length - ($m | length) - 1)]) as $n
+    | select($want | has($n))
+    | [$id, (.scope // "user"), (.version // ""), $want[$n], (.projectPath // "")] | join("\u001f")' "$SETUP_SCRATCH/list"
+}
+
+# How a version compares with another, part by part as numbers (a part that is not a number counts as 0): lt, eq or gt.
+setup_ver_cmp() {  # <version> <version>
+  local a=$1 b=$2 x y
+  while [ -n "$a$b" ]; do
+    x=${a%%.*}; y=${b%%.*}
+    case $a in *.*) a=${a#*.} ;; *) a='' ;; esac
+    case $b in *.*) b=${b#*.} ;; *) b='' ;; esac
+    case $x in ''|*[!0-9]*) x=0 ;; esac
+    case $y in ''|*[!0-9]*) y=0 ;; esac
+    x=$((10#$x)); y=$((10#$y))
+    if [ "$x" -lt "$y" ]; then echo lt; return 0; fi
+    if [ "$x" -gt "$y" ]; then echo gt; return 0; fi
+  done
+  echo eq
+}
+
+# The version one entry of $SETUP_SCRATCH/list has now, empty when it is gone.
+setup_plg_version() {  # <id> <scope> <project folder>
+  jq -r --arg id "$1" --arg scope "$2" --arg path "$3" '
+    [ .[] | objects | select(.id == $id and (.scope // "user") == $scope and (.projectPath // "") == $path) | .version // "" ] | .[0] // ""' "$SETUP_SCRATCH/list"
+}
+
+# One config directory. Settled before anything is asked of claude, in both modes: an entry of scope managed is an administrator's and is left alone, an entry newer than the copy is left alone with a line, and an entry of a project or local scope whose folder is gone is skipped with a line. What is left is behind, and with nothing behind only the list was asked of claude.
+setup_plg_one() {  # <config dir>
+  local d=$1 label behind='' entries id scope have want path where cwd failed=0 tried='' new total=0 said=0
+  label=$(tilde_of "$d")
+  setup_plg_list "$d" "$label" || return 1
+  entries=$(setup_plg_entries)
+  while IFS="$US" read -r id scope have want path; do
+    [ -n "$id" ] || continue
+    total=$((total + 1))
+    [ "$scope" != managed ] || continue
+    where=''; [ "$scope" = user ] || where=" ($scope, $path)"
+    case $(setup_ver_cmp "$have" "$want") in
+      eq) continue ;;
+      gt) setup_say "$label: $id is at $have, ahead of the copy's $want, left alone$where"; said=1; continue ;;
+    esac
+    if [ "$scope" != user ] && [ ! -d "$path" ]; then
+      setup_say "$label: $id$where: the project folder is gone, skipped"; said=1; continue
+    fi
+    behind=$behind${behind:+$SETUP_NL}$id$US$scope$US$have$US$want$US$path
+  done <<EOF
+$entries
+EOF
+  if [ -z "$behind" ]; then
+    if [ "$total" = 0 ]; then
+      setup_say "$label: none of the plugins of $SETUP_PLG_MARKET is installed here"
+    elif [ "$said" = 0 ]; then
+      setup_say "$label: the Claude Code plugins are up to date"
+    fi
+    return 0
+  fi
+  if [ "$SETUP_CHECK" = 1 ]; then
+    while IFS="$US" read -r id scope have want path; do
+      where=''; [ "$scope" = user ] || where=" ($scope, $path)"
+      setup_say "$label: $id is at $have, the copy has $want$where"
+    done <<EOF
+$behind
+EOF
+    return 1
+  fi
+
+  if ! setup_claude "$d" "$HOME" plugin marketplace update "$SETUP_PLG_MARKET"; then
+    setup_err "$label: claude plugin marketplace update $SETUP_PLG_MARKET failed"; setup_claude_said; return 1
+  fi
+  while IFS="$US" read -r id scope have want path; do
+    cwd=$HOME; where=''
+    if [ "$scope" != user ]; then where=" ($scope, $path)"; cwd=$path; fi
+    if ! setup_claude "$d" "$cwd" plugin update "$id" --scope "$scope"; then
+      setup_err "$label: claude plugin update $id --scope $scope failed$where"; setup_claude_said; failed=1; continue
+    fi
+    tried=$tried${tried:+$SETUP_NL}$id$US$scope$US$have$US$want$US$path
+  done <<EOF
+$behind
+EOF
+  [ -n "$tried" ] || return "$failed"
+  setup_plg_list "$d" "$label" || return 1
+  while IFS="$US" read -r id scope have want path; do
+    where=''; [ "$scope" = user ] || where=" ($scope, $path)"
+    new=$(setup_plg_version "$id" "$scope" "$path")
+    if [ "$new" = "$want" ]; then
+      SETUP_PLG_MOVED=1
+      setup_say "$label: $id $have -> $new$where"
+    else
+      setup_err "$label: $id is at ${new:-nothing} after the update and the copy has $want (it was at $have)$where"; failed=1
+    fi
+  done <<EOF
+$tried
+EOF
+  return "$failed"
+}
+
+# `tagents setup --plugins`: the plugins of this checkout's marketplace, in the config directories of the machine, brought to the checkout's versions. Names, sources and versions are read from the checkout, so nothing here knows a plugin by name.
+setup_plugins() {  # <checkout root>
+  local root=$1 mp=$1/.claude-plugin/marketplace.json name src ver rc=0
+  SETUP_PLG_MOVED=0
+  [ -r "$mp" ] || { setup_err "cannot read $mp — this is the entry point of a checkout, not a file to copy alone"; return 1; }
+  SETUP_PLG_MARKET=$(jq -r '.name // empty' "$mp" 2>/dev/null)
+  [ -n "$SETUP_PLG_MARKET" ] || { setup_err "$mp names no marketplace"; return 1; }
+  SETUP_PLG_WANT='{}'
+  while IFS="$US" read -r name src; do
+    [ -n "$name" ] && [ -n "$src" ] || continue
+    ver=$(jq -r '.version // empty' "$root/$src/.claude-plugin/plugin.json" 2>/dev/null)
+    [ -n "$ver" ] || { setup_err "cannot read the version of $name from $src/.claude-plugin/plugin.json"; return 1; }
+    SETUP_PLG_WANT=$(jq -c --arg n "$name" --arg v "$ver" '.[$n] = $v' <<<"$SETUP_PLG_WANT")
+  done < <(jq -r '.plugins[]? | [.name, .source] | join("\u001f")' "$mp")
+  SETUP_SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/tagents-setup.XXXXXX" 2>/dev/null) || { SETUP_SCRATCH=''; setup_err "cannot make a temporary directory"; return 1; }
+  trap 'setup_cleanup; exit 130' INT
+  trap 'setup_cleanup; exit 143' TERM
+  trap 'setup_cleanup; exit 129' HUP
+  setup_each setup_plg_one "no Claude Code config directory found, so no plugin was looked at: start Claude Code once, then run tagents setup --plugins" || rc=1
+  if [ "$SETUP_PLG_MOVED" = 1 ]; then
+    setup_say "sessions started before this keep the old plugin until they are restarted"
+  fi
+  setup_cleanup
+  trap - INT TERM HUP
+  return "$rc"
+}
+
 setup_cmd() {
-  local check=0 quiet=0 sl=0 root kind dir why key list rc=0 found=0 seen_dirs=''
+  local check=0 quiet=0 sl=0 plug=0 root rc=0
   SETUP_CDIRS=''; SETUP_HDIRS=''
   while [ $# -gt 0 ]; do
     case $1 in
       --check)      check=1 ;;
       --statusline) sl=1 ;;
       --quiet)      quiet=1 ;;
+      --plugins)    plug=1 ;;
       --config-dir) [ $# -ge 2 ] && [ -n "$2" ] || { setup_usage_err "--config-dir needs a directory"; return 2; }
                     SETUP_CDIRS=$SETUP_CDIRS${SETUP_CDIRS:+$SETUP_NL}$2; shift ;;
       --hooks-dir)  [ $# -ge 2 ] && [ -n "$2" ] || { setup_usage_err "--hooks-dir needs a directory"; return 2; }
@@ -329,14 +517,22 @@ setup_cmd() {
     esac
     shift
   done
+  if [ "$plug" = 1 ] && { [ "$sl" = 1 ] || [ -n "$SETUP_HDIRS" ]; }; then
+    setup_usage_err "--plugins touches no settings.json, so it cannot be combined with --statusline or --hooks-dir"; return 2
+  fi
   SETUP_CHECK=$check; SETUP_QUIET=$quiet; SETUP_REPLACE=$sl
   SETUP_SEEN=''; SETUP_TMPF=''; SETUP_BAK=''; SETUP_SCRATCH=''
 
+  if [ "$plug" = 1 ] && ! command -v claude >/dev/null 2>&1; then
+    setup_say "the Claude Code plugins were not looked at: claude is not on PATH"
+    return 0
+  fi
   command -v jq >/dev/null 2>&1 || { setup_err "jq is not installed, and it is what edits settings.json without breaking it (brew install jq)"; return 1; }
   case $TA_LIB in
     */lib/tagents) root=${TA_LIB%/lib/tagents} ;;
     *)             root=. ;;
   esac
+  if [ "$plug" = 1 ]; then setup_plugins "$root"; return $?; fi
   SETUP_TPL=$root/hooks/claude-settings.json
   [ -r "$SETUP_TPL" ] || { setup_err "cannot read $SETUP_TPL — this is the entry point of a checkout, not a file to copy alone"; return 1; }
   jq -e '(.hooks | type) == "object" and (.statusLine | type) == "object"' "$SETUP_TPL" >/dev/null 2>&1 \
@@ -356,26 +552,7 @@ setup_cmd() {
     setup_cleanup; trap - INT TERM HUP; return 1
   fi
 
-  list=$(setup_dirs)
-  while IFS="$US" read -r kind dir why <&3; do
-    [ -n "$dir" ] || continue
-    key=$(setup_phys "$dir")
-    case "$SETUP_NL$seen_dirs$SETUP_NL" in *"$SETUP_NL$key$SETUP_NL"*) continue ;; esac
-    seen_dirs=$seen_dirs${seen_dirs:+$SETUP_NL}$key
-    if [ ! -d "$dir" ]; then
-      if [ "$kind" = named ]; then
-        setup_err "$(tilde_of "$dir"): there is no such directory"; rc=1
-      else
-        setup_say "$(tilde_of "$dir")${why:+ ($why)}: no such directory, skipped"
-      fi
-      continue
-    fi
-    found=1
-    setup_one "$dir" || rc=1
-  done 3<<EOF
-$list
-EOF
-  [ "$found" = 1 ] || [ "$rc" = 1 ] || setup_say "no Claude Code config directory found, so nothing was set up: start Claude Code once, then run tagents setup"
+  setup_each setup_one "no Claude Code config directory found, so nothing was set up: start Claude Code once, then run tagents setup" || rc=1
 
   setup_cleanup
   trap - INT TERM HUP

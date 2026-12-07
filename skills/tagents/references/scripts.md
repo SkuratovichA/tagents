@@ -204,7 +204,8 @@ stays worth reacting to.
                           ~/.local/share/tagents) to the newest origin/main,
                           rebuild it and rewrite the command and hook wrappers,
                           then run `tagents setup` when the new version changes
-                          the registration it makes. --check only says whether
+                          the registration it makes, and `tagents setup
+                          --plugins` every time. --check only says whether
                           main has moved. Takes the other install.sh options
                           too; see install.sh --help
   tagents setup [--check] [--statusline] [--config-dir DIR]... [--hooks-dir DIR]... [--quiet]
@@ -221,6 +222,17 @@ stays worth reacting to.
                           directories to use instead of those; --hooks-dir adds
                           a place the hook scripts may be (install.sh passes
                           its own); --quiet prints only refusals and errors
+  tagents setup --plugins [--check] [--config-dir DIR]... [--quiet]
+                          bring the Claude Code plugins that are installed
+                          (tagents and okb, of this checkout's marketplace) to
+                          the versions this checkout holds, in every config
+                          directory above, and in every scope they are
+                          installed in. It touches no settings.json and
+                          installs no plugin that is missing. --check only says
+                          which plugin is behind and exits 1 while one is
+                          behind. A plugin newer than this checkout's, or
+                          installed by an administrator (scope managed), is
+                          left alone; --quiet prints only errors
   tagents <verb> …        anything that is not one of the flags above — see
                           THE ECOSYSTEM
 

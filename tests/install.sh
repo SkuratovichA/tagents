@@ -65,6 +65,12 @@ mkorigin() {
 #!/bin/sh
 if [ "${1:-}" = setup ]; then
   shift
+  # `setup --plugins` is the other mode: it writes down how it was called and whether the command wrappers were there already, and exits with the status in $HOME/plugins.status.
+  if [ "${1:-}" = --plugins ]; then
+    printf '%s\n' "$*" >> "$HOME/plugins.calls"
+    if [ -x "$TAGENTS_BIN/tagents" ] && [ -x "$HOOKS_A/tmux-agent-state.sh" ]; then echo wrapped >> "$HOME/plugins.when"; else echo unwrapped >> "$HOME/plugins.when"; fi
+    exit "$(cat "$HOME/plugins.status" 2>/dev/null || echo 0)"
+  fi
   printf '%s\n' "$*" >> "$HOME/setup.calls"
   ls "$HOOKS_A" 2>/dev/null | tr '\n' ' ' | sed 's/ $//' >> "$HOME/setup.hooks"; echo >> "$HOME/setup.hooks"
   exit "$(cat "$HOME/setup.status" 2>/dev/null || echo 0)"
@@ -1194,6 +1200,75 @@ ok "...and not twice when the caller already had it" "--use-system-ca" "$(NODE_O
 ok "a node that refuses the flag: the default build sees NODE_OPTIONS as it was" "" "$(build_node_options "$TMP/node-ca-no")"
 ok "an overridden build sees NODE_OPTIONS as it was" "--max-old-space-size=4096" "$(NODE_OPTIONS=--max-old-space-size=4096 build_node_options "$TMP/node-ca-yes" 'printf "%s" "${NODE_OPTIONS:-}" > "$TMP/build-node-options"')"
 ok "...and the installer started no node for it" "no" "$([ -e "$TMP/node-starts" ] && echo yes || echo no)"
+
+# ---------------------------------------------------------------------------
+t "18. the Claude Code plugins: \`tagents setup --plugins\` runs on every run that installs, and not on --check"
+# ---------------------------------------------------------------------------
+plugins_argv()  { cat "$HOME_DIR/plugins.calls" 2>/dev/null || true; }
+plugins_count() { if [ -f "$HOME_DIR/plugins.calls" ]; then wc -l < "$HOME_DIR/plugins.calls" | tr -d ' '; else echo 0; fi; }
+with_marketplace() { advance sh -c 'mkdir -p .claude-plugin && printf "{\"name\":\"tagents\",\"plugins\":[]}\n" > .claude-plugin/marketplace.json'; }
+
+mkorigin; with_marketplace; fresh_env
+out=$(run); rc=$?
+ok "a fresh install: exit status" 0 "$rc"
+ok "...runs setup --plugins once" 1 "$(plugins_count)"
+ok "...with no other argument" "--plugins" "$(plugins_argv)"
+ok "...after the wrappers were written" "wrapped" "$(cat "$HOME_DIR/plugins.when")"
+ok "...and the settings run is the other call, with no --plugins in it" "1" "$(setup_count)"
+lacks "...which is not the plugins one" "--plugins" "$(setup_argv)"
+out=$(run); rc=$?
+ok "a run that found the copy up to date: exit status" 0 "$rc"
+ok "...runs it again" 2 "$(plugins_count)"
+advance sh -c 'echo v2 > VERSION'
+out=$(run); rc=$?
+ok "an update that moved: exit status" 0 "$rc"
+ok "...runs it again" 3 "$(plugins_count)"
+ok "...and the settings were not run again, since the registration did not change" 1 "$(setup_count)"
+out=$(run --check); rc=$?
+ok "--check: exit status" 0 "$rc"
+ok "...runs neither" "3 1" "$(plugins_count) $(setup_count)"
+advance sh -c 'echo v3 > VERSION'
+out=$(run --check); rc=$?
+ok "--check on a copy that is behind runs neither" "3 1" "$(plugins_count) $(setup_count)"
+
+mkorigin; with_marketplace; fresh_env
+out=$(run --quiet); rc=$?
+ok "--quiet: exit status" 0 "$rc"
+ok "...is passed on" "--plugins --quiet" "$(plugins_argv)"
+ok "...and the installer says nothing" "" "$out"
+
+mkorigin; with_marketplace; fresh_env
+printf 1 > "$HOME_DIR/plugins.status"
+out=$(run); rc=$?
+ok "a failing setup --plugins: the install ends with status 1" 1 "$rc"
+contains "...with the message and the command to run" "tagents install: the Claude Code plugins were not all brought up to date, see above; once that is fixed, run: tagents setup --plugins" "$out"
+ok "...said once" 1 "$(printf '%s\n' "$out" | grep -c 'not all brought up to date')"
+lacks "...and it does not claim to have installed everything" "install: installed " "$out"
+ok "...after the commands were installed" "tagents v1 " "$("$TAGENTS_BIN/tagents")"
+ok "...and the hook wrappers in both directories" "yes" "$([ -x "$HOOKS_A/tmux-agent-state.sh" ] && [ -x "$HOOKS_B/tmux-agent-state.sh" ] && echo yes || echo no)"
+mkorigin; with_marketplace; fresh_env
+printf 1 > "$HOME_DIR/setup.status"; printf 1 > "$HOME_DIR/plugins.status"
+out=$(run); rc=$?
+ok "both failing on a fresh install: the run ends with status 1" 1 "$rc"
+contains "...the settings message, which comes first, ends it" "the Claude Code settings were not all set up" "$out"
+ok "...and both were run" "1 1" "$(plugins_count) $(setup_count)"
+
+mkorigin; fresh_env
+out=$(run); rc=$?
+ok "a copy without .claude-plugin/marketplace.json: exit status" 0 "$rc"
+ok "...gets no setup --plugins" 0 "$(plugins_count)"
+
+# The arguments install.sh builds are the ones the real verb takes. They are handed to it with --check and a config directory of the sandbox, and a stub claude is first on PATH, so no real claude is started: the verb asks it for the plugin list of that directory, once, and nothing else.
+mkorigin; with_marketplace; fresh_env
+run --quiet >/dev/null
+mkdir -p "$HOME_DIR/claude-a" "$TMP/stubclaude"
+printf '#!/bin/sh\necho "${CLAUDE_CONFIG_DIR:-unset}|$*" >> "$HOME/claude.calls"\necho "[]"\n' > "$TMP/stubclaude/claude"; chmod +x "$TMP/stubclaude/claude"
+# shellcheck disable=SC2046
+out=$(env -u CLAUDE_CONFIG_DIR PATH="$TMP/stubclaude:$PATH" HOME="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" TA_CONFIG="$HOME_DIR/.config/tagents/config.toml" TMPDIR="$TMP" \
+        bash "$ROOT/tagents" setup $(plugins_argv) --check --config-dir "$HOME_DIR/claude-a" 2>&1); rc=$?
+ok "the real verb takes the arguments install.sh passes for the plugins: exit status" 0 "$rc"
+ok "...asks the stub claude once, for the list of the directory it was given" "$HOME_DIR/claude-a|plugin list --json" "$(cat "$HOME_DIR/claude.calls" 2>/dev/null)"
+ok "...and, the argument being --quiet, prints nothing" "" "$out"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
