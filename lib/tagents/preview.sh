@@ -19,6 +19,7 @@ preview() {
     printf '\033[90m%s · %s\033[0m\n' "$st" "$detail"
     [ -n "$sid" ] && printf '\033[90msession %s\033[0m\n' "$sid"
     [ -n "$sid" ] && tg=$(tags_of "$sid") && [ -n "$tg" ] && printf '\033[90mtags: %s\033[0m\n' "$tg"
+    [ -n "$sid" ] && tg=$(prs_of "$sid") && [ -n "$tg" ] && printf '\033[90mprs: #%s\033[0m\n' "${tg// / #}"
     # WHOSE SESSION THIS IS. A child was started by another agent and belongs
     # with it — the row is already drawn under that agent, and this says which
     # one it is by name rather than by key, the way every other heading here

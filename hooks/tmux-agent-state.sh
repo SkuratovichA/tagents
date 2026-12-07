@@ -51,6 +51,8 @@
 #   3. otherwise the pane our chain reaches — or the one we were handed when the
 #      walk found none, or no pane at all.
 #
+# THE PULL REQUEST NUMBERS A SESSION MENTIONS go to <state dir>/prs/<session id>, one line, the 20 mentioned most recently, so the dashboard's search finds the session by the number of its pull request. They are the one more field of the jq call that parses the event (the last of the fields read below), so an event that names no number costs a string test; SessionEnd with the reason clear removes the file, as it does the tags.
+#
 # AN EVENT STREAM FOR WHATEVER FOLLOWS THE SESSIONS. While the file
 # <state dir>/events.on exists, the events worth reacting to (a question, a
 # permission prompt, a finished turn, a session start or end) are also appended,
@@ -150,6 +152,23 @@ line=$(jq -r --arg us "$us" --arg home "${HOME:-}" '
   # message is the whole point, so it is kept verbatim.
   def idleping: ((.notification_type // .notificationType // "") == "idle_prompt")
                 or ((.message // "") | test("waiting for your input"; "i"));
+  # THE PULL REQUEST NUMBERS AN EVENT MENTIONS, space separated, at most five. The texts looked at are the prompt, the command of a Bash call, the last message of a turn, and, for a Bash call that made a pull request, everything its response says; the response of any other command is never read, so a listing does not file thirty numbers. A text is clipped to its first 200000 characters. Three patterns, found in the order they stand in the text: pull/N or pulls/N not glued to a word before it (a URL, a refspec, a gh api path), a gh pr command with the number right after the verb and ending the word (the 2 of 2>&1 is not one, nor is the 643 of a merge with a flag before it; a quote or a backtick after it is fine, so a command inside bash -c is read), and the words PR or pull request with a number of one to seven digits after a hash, or of two to seven digits after a blank, so a plan with PR 1 and PR 2 in it files nothing.
+  def prtexts($e): . as $h
+            | if   $e == "UserPromptSubmit" then [$h.prompt]
+              elif $e == "Stop"             then [$h.last_assistant_message]
+              elif ($e == "PreToolUse" or $e == "PostToolUse") and $h.tool_name == "Bash"
+                   then (($h.tool_input.command // "") | tostring) as $c
+                        | [$c] + (if $e == "PostToolUse" and ($c | contains("gh pr create"))
+                                  then [[$h.tool_response | .. | strings] | join(" ")] else [] end)
+              else [] end;
+  def prnums:
+    [ .[] | select(type == "string") | .[0:200000] as $t
+      | [ ($t | match("(?<![A-Za-z0-9_-])pulls?/([0-9]{1,7})(?![0-9])"; "g")),
+          ($t | match("\\bgh\\s+pr\\s+[a-z]+\\s+#?([0-9]{1,7})(?=$|[\\s;|)&\"\u0027\u0060])"; "g")),
+          ($t | match("\\b(?:pr|pull request)[ \t]*#([0-9]{1,7})\\b|\\b(?:pr|pull request)[ \t]+([0-9]{2,7})\\b"; "gi")) ]
+      | sort_by(.offset) | .[] | (.captures[0].string // .captures[1].string) ]
+    | reduce .[] as $n ([]; if any(.[]; . == $n) then . else . + [$n] end)
+    | .[0:5] | join(" ");
   . as $h
   | ($h.hook_event_name // "") as $e
   | (if   $e == "Notification"     then (if ($h | idleping) then ["done", ""]
@@ -185,15 +204,38 @@ line=$(jq -r --arg us "$us" --arg home "${HOME:-}" '
                       | first(.[] | fld | select(. != "")) // "" | .[0:1000] | txt) catch "")
       else "" end),
      (env.TA_LABEL // "" | txt), (env.CLAUDE_CONFIG_DIR // ""),
-     (if $e == "PreToolUse" or $e == "PostToolUse" then ($h.tool_use_id // "") else "" end)]
+     (if $e == "PreToolUse" or $e == "PostToolUse" then ($h.tool_use_id // "") else "" end),
+     (try ($h | prtexts($e) | prnums) catch "")]
   | map(tostring | gsub("[\\r\\n\\t]"; " ") | gsub($us; " "))
   | join($us)
 ' 2>/dev/null) || exit 0
 [ -n "$line" ] || exit 0
 
-IFS="$us" read -r now event agent state sid cwd transcript detail etool esub etext elabel econfig etid <<EOF
+IFS="$us" read -r now event agent state sid cwd transcript detail etool esub etext elabel econfig etid eprs <<EOF
 $line
 EOF
+
+# THE PULL REQUEST NUMBERS A SESSION MENTIONS are kept in $dir/prs/<sid>: one line, numbers separated by single spaces, the 20 mentioned most recently, the latest last (a number mentioned again moves to the end, and the one mentioned longest ago goes when a new one would make 21). The list hides them behind the row so the dashboard's search finds the session by the number of the pull request it works on, because the session is not trusted to tag itself with one. Here, before any early exit, so an event of a subagent counts for its session, and an event that mentions no number costs this one test. The file is rewritten only when the line changed, through a temporary file like tree/<sid> below; its name and directory are lib/tagents/tags.sh's (tests/tags.sh pins the two). There is no lock: of two events of one session in flight at once the later write wins, and a number lost that way comes back at its next mention.
+if [ -n "$eprs" ] && [ -n "$sid" ]; then
+  case $sid in */*|.|..) ;; *)
+    prl=
+    [ -r "$dir/prs/$sid" ] && IFS= read -r prl <"$dir/prs/$sid"
+    prn=
+    for pro in $prl; do
+      case " $eprs " in *" $pro "*) ;; *) prn="$prn $pro" ;; esac
+    done
+    prn="$prn $eprs"
+    prn=${prn# }
+    if [ "$prn" != "$prl" ]; then
+      prc=0
+      for pro in $prn; do prc=$((prc + 1)); done
+      while [ "$prc" -gt 20 ]; do prn=${prn#* }; prc=$((prc - 1)); done
+      { [ -d "$dir/prs" ] || mkdir -p "$dir/prs" 2>/dev/null; } &&
+        printf '%s\n' "$prn" >"$dir/prs/.$sid.$$" 2>/dev/null &&
+        { mv -f "$dir/prs/.$sid.$$" "$dir/prs/$sid" 2>/dev/null || rm -f "$dir/prs/.$sid.$$"; }
+    fi ;;
+  esac
+fi
 
 # ---------------------------------------------------------------------------
 # WHOSE RECORD THIS EVENT BELONGS TO
@@ -665,6 +707,10 @@ if [ "$state" = "gone" ]; then
   if [ "$esub" = "clear" ] && [ -n "${sid:-}" ] && [ -e "$dir/tags.tsv" ]; then
     K=$sid LC_ALL=C awk -F'	' 'BEGIN { k = ENVIRON["K"] } $1 == k { hit = 1; next } { print } END { exit !hit }' "$dir/tags.tsv" >"$dir/tags.tsv.$$" 2>/dev/null &&
       mv -f "$dir/tags.tsv.$$" "$dir/tags.tsv" 2>/dev/null || rm -f "$dir/tags.tsv.$$"
+  fi
+  # The pull request numbers go the same way, and for the same reason: /clear is a new conversation, any other ending is a session that may come back with its id. A guard on the id keeps a name with a slash out of the path.
+  if [ "$esub" = "clear" ] && [ -n "${sid:-}" ]; then
+    case $sid in */*|.|..) ;; *) [ -e "$dir/prs/$sid" ] && rm -f "$dir/prs/$sid" ;; esac
   fi
   # A PARENT TAKES ITS FINISHED CHILDREN WITH IT. Off the hot path, so it can
   # afford a pass over the pane-less records: every child of this session whose

@@ -394,5 +394,134 @@ ok "...right after the session line" "session sid-t1
 tags: proj-123 xqz" "$(printf '%s\n' "$PV1" | grep -A1 '^session ')"
 ok "an untagged session has no tags line" 0 "$(printf '%s\n' "$PV2" | grep -c '^tags:')"
 
+# ---------------------------------------------------------------------------
+t "7. the pull request numbers a session mentions: filed by the hook, found by the search, shown by the preview"
+# ---------------------------------------------------------------------------
+PS="$ROOT/prstate"; mkdir -p "$PS"
+# One event of one session, fed to the hook the way section 4 does; the payload is built by jq from the parts it is given, so no quoting of the text is in the way.
+ev() {  # <session id> <event> <tool name or empty> <text> [response json]
+  jq -nc --arg s "$1" --arg e "$2" --arg tool "$3" --arg x "$4" --argjson resp "${5:-null}" '
+    {hook_event_name:$e, session_id:$s, cwd:"/work", transcript_path:"/work/t.jsonl"}
+    + (if $e == "UserPromptSubmit" then {prompt:$x}
+       elif $e == "Stop" then {last_assistant_message:$x}
+       elif $e == "PreToolUse" then {tool_name:$tool, tool_input:{command:$x}}
+       elif $e == "PostToolUse" then {tool_name:$tool, tool_input:{command:$x}, tool_response:$resp}
+       else {} end)' |
+    env PATH="$SHIM:$PATH" TMUX="$ROOT/no-such-socket,0,0" TMUX_PANE=%7 TA_STATE_DIR="$PS" sh "$HOOK" >/dev/null 2>&1
+}
+prs_line() { cat "$PS/prs/$1" 2>/dev/null; }
+ev sid-p1 UserPromptSubmit "" 'look at PR #640'
+ok "a prompt that says PR #640 files 640" "640" "$(prs_line sid-p1)"
+ev sid-p1 UserPromptSubmit "" 'and pull request 641, see https://github.com/acme/shop/pull/642/files'
+ok "...a later prompt with pull request 641 and a pull URL adds both, in the order seen" "640 641 642" "$(prs_line sid-p1)"
+ev sid-p1 PreToolUse Bash 'gh pr view 643 --json state'
+ok "a gh pr view command adds its number" "640 641 642 643" "$(prs_line sid-p1)"
+ev sid-p1 PreToolUse Bash 'gh api repos/acme/shop/pulls/644/comments'
+ok "a gh api path of pulls/N adds N" "640 641 642 643 644" "$(prs_line sid-p1)"
+ev sid-p2 PostToolUse Bash 'gh pr create --fill 2>&1' '{"stdout":"https://github.com/acme/shop/pull/645\n","stderr":""}'
+ok "gh pr create with an object response files the URL's number and not the 2 of 2>&1" "645" "$(prs_line sid-p2)"
+ev sid-p3 PostToolUse Bash 'gh pr create --fill 2>&1' '"https://github.com/acme/shop/pull/645\n"'
+ok "...and with a plain string response too" "645" "$(prs_line sid-p3)"
+ev sid-p4 Stop "" 'Opened PR #646: https://github.com/acme/shop/pull/646'
+ok "a Stop message that names the number twice files it once" "646" "$(prs_line sid-p4)"
+ev sid-p5 PreToolUse Bash 'gh pr list --limit 30'
+ev sid-p5 PreToolUse Bash 'git log -n 640'
+ev sid-p5 PreToolUse Bash 'gh pr create 2>&1'
+ev sid-p5 PreToolUse Bash 'gh pr view 640abc'
+ev sid-p5 PostToolUse Bash 'gh pr list --limit 30' '{"stdout":"https://github.com/acme/shop/pull/701\nhttps://github.com/acme/shop/pull/702\n"}'
+ev sid-p5 UserPromptSubmit "" 'in april 2026 we shipped 12345678'
+ev sid-p5 UserPromptSubmit "" 'run expr 64 now'
+ev sid-p5 UserPromptSubmit "" 'PR 1, PR 2 are the labels of a plan; pull request 3 days ago; pr -2 file; PR-123; see mypulls/9'
+ev sid-p5 PreToolUse Bash 'gh pr merge --squash 643'
+ev sid-p5 UserPromptSubmit "" 'see PR #12345678 and pr 99999999'
+ev sid-p5 PostToolUse Bash 'gh pr checks --watch' '"https://github.com/acme/shop/pull/703"'
+ok "gh pr list, git log -n 640, gh pr create 2>&1, a number glued to letters, the response of gh pr list, a year, expr 64, plan labels without a hash, a merge with a flag before the number and a long number file nothing, and the response of a command that is not gh pr create is not read" "" "$(prs_line sid-p5)"
+ok "...and a session that mentioned nothing has no file" no "$([ -e "$PS/prs/sid-p5" ] && echo yes || echo no)"
+ev sid-p6 UserPromptSubmit "" 'PR #1 PR #2 PR #3 PR #4 PR #5 PR #6 PR #7'
+ok "an event with seven numbers files the first five" "1 2 3 4 5" "$(prs_line sid-p6)"
+seq 101 120 | paste -sd' ' - >"$PS/prs/sid-p7"
+ev sid-p7 UserPromptSubmit "" 'now PR #999'
+ok "a session at 20 numbers that mentions a new one keeps 20, the oldest gone, the new one last" "$(seq 102 120 | paste -sd' ' -) 999" "$(prs_line sid-p7)"
+seq 101 120 | paste -sd' ' - >"$PS/prs/sid-p7"
+ev sid-p7 UserPromptSubmit "" 'back to PR #101'
+ev sid-p7 UserPromptSubmit "" 'and PR #999'
+ok "a number mentioned again moves to the end, so a session at 20 that mentions its first and then a new one keeps the first and loses the second-oldest" "$(seq 103 120 | paste -sd' ' -) 101 999" "$(prs_line sid-p7)"
+ev sid-p8 UserPromptSubmit "" 'PR #1 PR #1 PR #1 PR #1 PR #1 PR #2'
+ok "five mentions of one number and one of another file both: the duplicates go before the cap of five" "1 2" "$(prs_line sid-p8)"
+ev sid-pa UserPromptSubmit "" 'PR #3 and PR 640, pull request 77, Pull Request #88, pr#99'
+ok "the words with a hash or with two digits or more are filed" "3 640 77 88 99" "$(prs_line sid-pa)"
+ev sid-pb PreToolUse Bash 'git fetch origin pull/640/head; gh api repos/:owner/:repo/pulls/644; https://github.com/x/y/pull/7/files'
+ok "pull/N and pulls/N are filed whatever stands before them but a word character" "640 644 7" "$(prs_line sid-pb)"
+ev sid-pc PreToolUse Bash "bash -c 'gh pr view 641'; gh pr checks 642 --watch; echo \`gh pr diff 645\`"
+ok "a gh pr command is filed inside quotes and backticks" "641 642 645" "$(prs_line sid-pc)"
+ls -i "$PS/prs/sid-p1" >"$ROOT/inode.before"; printf 'x' >"$ROOT/inode.mark"; sleep 1
+ev sid-p1 UserPromptSubmit "" 'again PR #644'
+ok "a mention of numbers already filed leaves the file untouched (same inode, same content)" "$(cat "$ROOT/inode.before") 640 641 642 643 644" "$(ls -i "$PS/prs/sid-p1") $(prs_line sid-p1)"
+ok "...and no file of its own is newer than the mark" 0 "$(find "$PS/prs" -newer "$ROOT/inode.mark" | wc -l | tr -d ' ')"
+ok "no temp file is left in prs/" 0 "$(ls -A "$PS/prs" | grep -c '^\.')"
+# A SESSION ID THAT IS A PATH: the temporary file and the file itself would land outside prs/ (here beside the state directory) if the guard did not stop it.
+ev "/../../x" UserPromptSubmit "" 'PR #640'
+ev ".." UserPromptSubmit "" 'PR #640'
+ok "a session id that is a path files nothing, in prs/ or outside it" "0 0" "$(find "$ROOT" -maxdepth 1 \( -name 'x' -o -name 'x.*' \) | wc -l | tr -d ' ') $(ls -A "$PS/prs" | grep -c -e '^\.' -e '^x')"
+hookend() { jq -nc --arg s "$1" --arg r "$2" '{hook_event_name:"SessionEnd", session_id:$s, cwd:"/work", reason:$r}' |
+  env PATH="$SHIM:$PATH" TMUX="$ROOT/no-such-socket,0,0" TMUX_PANE=%7 TA_STATE_DIR="$PS" sh "$HOOK" >/dev/null 2>&1; }
+hookend sid-p1 logout
+ok "SessionEnd with reason logout keeps the file" "640 641 642 643 644" "$(prs_line sid-p1)"
+hookend sid-p1 clear
+ok "SessionEnd with reason clear removes the file of that session" no "$([ -e "$PS/prs/sid-p1" ] && echo yes || echo no)"
+ok "...and keeps another session's" "646" "$(prs_line sid-p4)"
+
+# THE LIST AND THE SEARCH. P2 has no tags and gets 640, P1 has tags and gets 750 and 751, a fourth session has neither.
+P4=$(newagent 'fourth agent' sid-t4)
+R4=$(rowof "$P4"); R2=$(rowof "$P2"); R1=$(rowof "$P1")
+UNTAG_F2=$(printf '%s\n' "$R2" | awk -F'\t' '{ print $2 }')
+WIDTHPRE=$(width TA_COLS=100)
+mkdir -p "$STATE/prs"; printf '640\n' >"$STATE/prs/sid-t2"
+printf '750 751\n' >"$STATE/prs/sid-t1"
+LIST=$(run --list 2>/dev/null)
+for q in 640 '#640' 'pr#640' 'PR#640'; do
+  hit=$(printf '%s\n' "$LIST" | fzf --filter="$q" --exact --ansi --no-sort --delimiter="$TAB" --with-nth=2 | cut -f1 | tr '\n' ' ')
+  ok "the query $q finds the session that has 640 filed and not the others" "$P2 " "$hit"
+done
+for q in pr640 'PR 640'; do
+  hit=$(printf '%s\n' "$LIST" | fzf --filter="$q" --ansi --no-sort --delimiter="$TAB" --with-nth=2 | cut -f1 | tr '\n' ' ')
+  ok "the query '$q', not exact, finds it" "$P2 " "$hit"
+done
+ok "the row of a session with no tags and no numbers is byte for byte what it was" "$R4" "$(rowof "$P4")"
+case $(printf '%s\n' "$R4" | awk -F'\t' '{ print $2 }') in *"$(printf '%300s' '')"*) r=padded ;; *) r=none ;; esac
+ok "...and its second field holds no run of 300 spaces" none "$r"
+N2=$(rowof "$P2" | awk -F'\t' '{ print $2 }')
+ok "the row with numbers only ends with the padding and pr#640 PR#640" "$(printf '%300s' '')pr#640 PR#640" "${N2#"${UNTAG_F2}"}"
+ok "...and cut at the padding it is the row it was" "$UNTAG_F2" "${N2%"$(printf '%300s' '')pr#640 PR#640"}"
+N1=$(rowof "$P1" | awk -F'\t' '{ print $2 }')
+TAGSFX="$(printf '%300s' '')proj-123 xqz PROJ-123 XQZ"
+ok "a session with tags and numbers carries the tags, then the numbers" "${TAGSFX} pr#750 PR#750 pr#751 PR#751" "${N1#"${N1%"$TAGSFX"*}"}"
+ok "the other fields of the row with numbers are untouched" "$(printf '%s\n' "$R2" | cut -f1,3-)" "$(rowof "$P2" | cut -f1,3-)"
+ok "the width of the rows before the suffix does not change when the numbers are filed" "$WIDTHPRE" "$(width TA_COLS=100)"
+PV2=$(run --preview "$P2" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
+PV4=$(run --preview "$P4" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
+PV1=$(run --preview "$P1" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
+ok "the preview of the session with 640 shows prs: #640" "prs: #640" "$(printf '%s\n' "$PV2" | grep '^prs:')"
+ok "...a session with two shows both" "prs: #750 #751" "$(printf '%s\n' "$PV1" | grep '^prs:')"
+ok "...a session with none shows no prs line" 0 "$(printf '%s\n' "$PV4" | grep -c '^prs:')"
+# A PAYLOAD THE NEW CODE DID NOT FORESEE must not blind the dashboard: a tool_input of false is read as empty by the code that draws the detail, and the pull request code must do the same and not throw, which would fail the whole jq call and leave the event unrecorded.
+TS="$ROOT/trystate"; mkdir -p "$TS"
+printf '%s' '{"hook_event_name":"PreToolUse","session_id":"sid-try","tool_name":"Bash","tool_input":false}' |
+  env PATH="$SHIM:$PATH" TMUX="$ROOT/no-such-socket,0,0" TMUX_PANE=%7 TA_STATE_DIR="$TS" sh "$HOOK" >/dev/null 2>&1
+ok "a Bash event whose tool_input is false still writes the record of the session, as working" "working" "$(cut -f2 "$TS/7.tsv" 2>/dev/null)"
+ok "...and files no number" no "$([ -e "$TS/prs/sid-try" ] && echo yes || echo no)"
+# A SESSION WHOSE PANE IS GONE keeps its numbers behind its row too: the record of a pane that does not exist, as the suite can build it with mkrec.
+mkrec 9998 sid-dead
+printf '640\n' >"$STATE/prs/sid-dead"
+DEADROW=$(run --list 2>/dev/null | awk -F'\t' '$1 == "%9998"')
+ok "the list draws a row for the record of a pane that is gone" yes "$([ -n "$DEADROW" ] && echo yes || echo no)"
+hit=$(run --list 2>/dev/null | fzf --filter=640 --exact --ansi --no-sort --delimiter="$TAB" --with-nth=2 | cut -f1 | tr '\n' ' ')
+ok "...and 640 keeps the row of the session with 640 filed, which is that one and the live one with 640" "$P2 %9998 " "$hit"
+rm -f "$STATE/prs/sid-dead" "$STATE/9998.tsv"
+
+libprs=$(sed -n 's/^PRS="\$STATE_DIR\/\(.*\)"$/\1/p' "$LIB/tags.sh")
+ok "the hook writes the directory lib/tagents/tags.sh reads" "prs" "$libprs"
+ok "...and lists the directory among what redraws the list, twice, and no file of it" "2 0" "$(grep -c -F '"$STATE_DIR/prs" ' "$LIB/refresh.sh") $(grep -c -F 'prs/*' "$LIB/refresh.sh")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

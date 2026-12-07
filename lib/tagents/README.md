@@ -48,7 +48,7 @@ at all, or the same key with two fields more for a CHILD — a `claude -p` an
 agent started from its own Bash tool, which names the agent it belongs to), appends start/turn/end lines to `history.tsv`, and keeps the
 per-subagent records under `sub/`, and under `perm/` the state a row goes back to when the subagent whose permission prompt blocked it goes on. `labels.tsv` beside them is the dashboard's
 own: the names you type on ctrl-r, keyed by session id so they survive
-moving and resuming; `tags.tsv` holds the tags of a session the same way, and the list hides them behind the end of its row so the search finds them. `collect()` in `state.sh` is the one pass that joins those
+moving and resuming; `tags.tsv` holds the tags of a session the same way, and `prs/<session id>` the pull request numbers it mentioned (filed by the hook, dropped on /clear like the tags), and the list hides both behind the end of its row so the search finds them. `collect()` in `state.sh` is the one pass that joins those
 files with the live world — `tmux list-panes`, a `ps` ancestry walk that proves
 a Claude is really running in a pane, the transcript's first cwd for the
 session's true origin, `tusage` rows for money — and emits one tagged line

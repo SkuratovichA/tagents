@@ -397,7 +397,7 @@ LIVE
   [ -e "$LABELS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "N", $1, $2 }' "$LABELS"
   [ -e "$TAGS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "K", $1, $2 }' "$TAGS"
 
-  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz tsid
+  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz tsid prl
   # THE PLACE OF A CHAT IN ITS PROJECT, one line per chat that runs and has a file in tree/ (written by the hook, named by the session id): session id, role, project, address, the parent's address and the title. A chat runs when its pane has a record and the pane is live, so a directory of tree files of chats that are gone is never opened. Read with the shell alone, so it starts no program however many there are.
   for f in "$STATE_DIR"/*.tsv; do
     [ -e "$f" ] || continue
@@ -433,6 +433,13 @@ LIVE
       printf 'S\t%%%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$key" "${ts:-0}" "${st:-}" "${sid:-}" "${orig:-${cwd:-}}" "${tr:-}" "${det:-}" \
         "${cfgd:-}" "${hascfg:-0}"
+      # THE PULL REQUEST NUMBERS the session mentioned, which the hook files in prs/<session id>: one J record per session that has any, live or not, because a parked or a closed session is the one looked for by its pull request, as the K records of the tags come from the whole of tags.tsv. Here and not in the loop of the Y records below, which is for live panes only: this loop walks the record files state_files() names, and the awk of list.sh reads jp[] only in its END, after every record. Read with the shell alone.
+      if [ -n "${sid:-}" ]; then
+        case $sid in */*) ;; *)
+          prl=; [ -r "$PRS/$sid" ] && IFS= read -r prl <"$PRS/$sid"
+          [ -n "$prl" ] && printf 'J\t%s\t%s\n' "$sid" "$prl" ;;
+        esac
+      fi
       # A PANE-LESS SESSION NEEDS ITS OWN LINE, because the two things the renderer
       # reads off a pane it cannot read here: whether the agent is running (the
       # recorded pid, which only the shell can kill -0) and what to call it (there

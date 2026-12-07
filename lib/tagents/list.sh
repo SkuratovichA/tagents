@@ -131,6 +131,14 @@ list() {
     function tilde(p) { return (home != "" && (p == home || index(p, home "/") == 1)) ? "~" substr(p, length(home)+1) : p }
     function dirname(p) { return (p == home) ? "~" : base(p) }
     # A group key is s:<session> or w: (the trailing group of rows without a window). A session group shows the session path, the other none.
+    # WHAT RIDES BEHIND THE ROW OF A SESSION, the one text the search sees and the eye does not (field 17 of what is sorted): its tags and the tags in upper case, then pr#<n> and PR#<n> for each pull request number it mentioned, so a query of 640, #640, pr#640 or PR#640 finds it. The upper-case copies are for a query with a capital letter, which fzf matches case-sensitively. Empty for a session with neither.
+    function behind(s,   t, p, n, a, i, h) {
+      t = (s in tg) ? tg[s] : ""
+      h = (t != "") ? t " " toupper(t) : ""
+      n = ((s in jp) ? split(jp[s], a, " ") : 0)
+      for (i = 1; i <= n; i++) h = h (h != "" ? " " : "") "pr#" a[i] " PR#" a[i]
+      return h
+    }
     function gsess(g) { return (g == "w:") ? "no window" : substr(g, 3) }
     # A project session is headed by the name of the project; the session name stays what a location (session:window.pane) starts with.
     function gname(g) { return (g != "w:" && (substr(g, 3) in pjof)) ? pjof[substr(g, 3)] : gsess(g) }
@@ -448,6 +456,7 @@ list() {
     $1=="R" { root[$2]=$3; next }
     $1=="N" { lab[$2]=$3; next }
     $1=="K" { tg[$2]=$3; next }   # the tags of a session, which ride behind its row (field 17 of what is sorted)
+    $1=="J" { jp[$2]=$3; next }   # the pull request numbers it mentioned, which ride behind the row with them
     # A SESSION WITH NO PANE. hlive is the kill -0 the shell made of the pid the
     # hook recorded (awk cannot ask) and hlbl is its $TA_LABEL — the two answers
     # a pane would have given for anybody else. par/psid are the two fields only
@@ -932,7 +941,7 @@ list() {
                fam, kid, rdead[i], rage[i],
                ((grp || (byw && !sd)) ? gnum(rg[i]) : 0),
                ((rp[i] in pwin && wshown[pwin[rp[i]]]) ? 1 : 0),
-               (rsid[i] in tg ? tg[rsid[i]] : ""), (rp[i] in pwin ? pwin[rp[i]] : ""), pth
+               behind(rsid[i]), (rp[i] in pwin ? pwin[rp[i]] : ""), pth
       }
     }' |
     sort -t"$TAB" -k1,1n -k2,2 -k15,15n -k3,3n -k4,4n -k5,5n \
@@ -989,13 +998,13 @@ list() {
           tee = DIM pre (last ? "└" : "├") R mk " "
         }
         TB = tee b
-        # THE TAGS RIDE BEHIND THE ROW, pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line; the upper-case copy is for a query with a capital letter, which fzf matches case-sensitively. Added here and not to body[], so the width measured above is the row as it was.
+        # THE TAGS AND THE PULL REQUEST NUMBERS RIDE BEHIND THE ROW (the text of behind() above), pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line. Added here and not to body[], so the width measured above is the row as it was.
         sfx = ""
-        if (tags[i] != "") sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") tags[i] " " toupper(tags[i])
+        if (behind[i] != "") sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") behind[i]
         return pane[i] "\t" tee b sfx "\t" state[i] "\t" sid[i] "\t" dir[i]
       }
       { g[NR]=$2; kind[NR]=$3; pane[NR]=$6; body[NR]=$7; state[NR]=$8; sid[NR]=$9
-        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; tags[NR]=$17; wid[NR]=$18 }
+        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; behind[NR]=$17; wid[NR]=$18 }
       END {
         # A kept file exists after every load, empty when there are no rows, so no list of an earlier time is left in it.
         if (keepto != "") printf "" > keepto
