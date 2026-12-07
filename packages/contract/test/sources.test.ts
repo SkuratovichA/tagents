@@ -63,9 +63,7 @@ test('the project verbs are tools: what is required, what is optional, what a ca
   const made = shape('tagents_project_new');
   assert.deepEqual(made.properties, { dir: { type: 'string' }, name: { type: 'string' }, profile: { type: 'string' }, detach: { type: 'boolean', default: true } });
   assert.deepEqual(made.required, ['dir']);
-  assert.equal(made.hints?.['readOnlyHint'], false);
   assert.deepEqual(shape('tagents_project_list').properties, {});
-  assert.equal(shape('tagents_project_list').hints?.['readOnlyHint'], true);
   assert.deepEqual(shape('tagents_project_forget').properties, { name: { type: 'string' } });
   assert.deepEqual(shape('tagents_project_forget').required, ['name']);
   const spawned = shape('tagents_spawn');
@@ -74,7 +72,16 @@ test('the project verbs are tools: what is required, what is optional, what a ca
   const closed = shape('tagents_close');
   assert.deepEqual(closed.properties, { address: { type: 'string' }, force: { type: 'boolean' } });
   assert.deepEqual(closed.required, ['address']);
-  assert.equal(shape('tagents_tree').hints?.['readOnlyHint'], true);
+  const reading = { readOnlyHint: true, openWorldHint: false };
+  const spawning = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+  const removing = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+  assert.deepEqual(shape('tagents_tree').hints, reading);
+  assert.deepEqual(shape('tagents_project_list').hints, reading);
+  assert.deepEqual(shape('tagents_project_new').hints, spawning);
+  assert.deepEqual(shape('tagents_spawn').hints, spawning);
+  assert.deepEqual(shape('tagents_close').hints, removing);
+  // `project forget` removes the record of a project: a verb that removes something is destructive, as the test above says.
+  assert.deepEqual(shape('tagents_project_forget').hints, removing);
   assert.deepEqual(shape('tagents_tree').properties, {});
 });
 

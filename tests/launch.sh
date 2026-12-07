@@ -1301,7 +1301,14 @@ t "M1. the plugin's server makes a project: tagents_project_new and tagents_proj
 # The server is tagents-core mcp on the repository's contract.json, and the program a tool runs is `tagents`: a shim on a $PATH of its own, so nothing else of this suite sees it. The tmux server is the suite's, through $TMUX, as it is for a call made from a Claude Code session in tmux.
 MCPBIN="$ROOT/mcp-bin"; mkdir -p "$MCPBIN"
 printf '#!/bin/sh\nexec bash "%s" "$@"\n' "$TA" >"$MCPBIN/tagents"; chmod +x "$MCPBIN/tagents"
-CORE=${TAGENTS_CORE_BIN:-$(command -v tagents-core)}
+# The binary the server runs in: $TAGENTS_CORE_BIN, else this checkout's debug build, else the one on PATH.
+CORE=${TAGENTS_CORE_BIN:-}
+[ -n "$CORE" ] || { [ -x "$HERE/../target/debug/tagents-core" ] && CORE="$HERE/../target/debug/tagents-core"; }
+[ -n "$CORE" ] || CORE=$(command -v tagents-core || true)
+if [ ! -x "$CORE" ]; then
+  echo "  launch.sh: no tagents-core to run the server in: build it (cargo build -p tagents-core) or set TAGENTS_CORE_BIN to one; the M checks fail until then"
+  CORE=/nonexistent/tagents-core
+fi
 CONTRACT="$HERE/../contract.json"
 # mcp_calls <file> <request>…: the handshake, the requests (each a tools/call with its id), and the server's lines in <file>; stdin stays open until every request is answered, or ~10s.
 mcp_calls() {
@@ -1313,8 +1320,8 @@ mcp_calls() {
     while [ "$(grep -c '"id":' "$file" 2>/dev/null)" -lt "$want" ] && [ "$i" -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
   } | env TMUX="$SOCK,0,0" ${MCP_PANE:+TMUX_PANE="$MCP_PANE"} PATH="$MCPBIN:$PATH" "$CORE" mcp --contract "$CONTRACT" >"$file" 2>"$file.err"
 }
-# mcp_req <id> <tool> [<key> <value>]…: a tools/call request whose arguments are the string pairs; built by jq, because bash 3.2 brace-expands a quoted JSON object with a comma in it inside a command substitution.
-mcp_req() { local id=$1 tool=$2; shift 2; jq -nc --argjson id "$id" --arg tool "$tool" '{jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: $tool, arguments: (if ($ARGS.positional | length) == 0 then {} else ($ARGS.positional | [_nwise(2)] | map({(.[0]): .[1]}) | add) end)}}' --args "$@"; }
+# mcp_req <id> <tool> [<key> <value>]…: a tools/call request whose arguments are the string pairs (a value @true is the boolean true); built by jq, the pairs read from its input so that a value starting with a dash is not taken for an option, because bash 3.2 brace-expands a quoted JSON object with a comma in it inside a command substitution.
+mcp_req() { local id=$1 tool=$2; shift 2; { [ $# -eq 0 ] || printf '%s\n' "$@"; } | jq -ncR --argjson id "$id" --arg tool "$tool" '[inputs] as $p | {jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: $tool, arguments: ([range(0; $p | length; 2)] | map({($p[.]): ($p[. + 1] | if . == "@true" then true else . end)}) | add // {})}}'; }
 # mcp_field <file> <id> <exit|stdout|stderr>: a field of the answer to a call
 mcp_field() { jq -r --argjson id "$2" --arg f "$3" 'select(.id == $id) | .result.content[0].text | fromjson | .[$f]' "$1"; }
 
@@ -1367,6 +1374,21 @@ MCP_PANE=$mpane mcp_calls "$OUT/m2c.jsonl" "$(mcp_req 2 tagents_close address mc
 ok "M2 tagents_close answers exit 0 with closed and the address" "0 closed${TAB}mcpapp-mcp-worker" "$(mcp_field "$OUT/m2c.jsonl" 2 exit) $(mcp_field "$OUT/m2c.jsonl" 2 stdout | tr -d '\n')"
 i=0; while tm list-panes -a -F '#{pane_id}' | grep -qx -- "$wpane" && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.25; done
 ok "M2 ...and the pane is gone" no "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$wpane" && echo yes || echo no)"
+# The rest of the options, through the one-word form: a title that starts with a dash and holds an =, a model, a directory.
+MDIR="$ROOT/personal/repo/packages/mcp-dir"; mkdir -p "$MDIR"
+clear_out
+MCP_PANE=$mpane mcp_calls "$OUT/m2h.jsonl" "$(mcp_req 2 tagents_spawn role worker title '-x=y z' dir "$MDIR" model opus brief "$SPSRC/lead.md")"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+hpane=${f##*/}; hpane=%${hpane%.out}
+ok "M2 spawn with dir, model and a title that starts with a dash and holds an =: exit 0, the address from the title" "0 mcpapp-x-y-z" "$(mcp_field "$OUT/m2h.jsonl" 2 exit) $(mcp_field "$OUT/m2h.jsonl" 2 stdout | cut -f1)"
+ok "M2 ...the chat started in that directory, as that address, on that model" "$MDIR mcpapp-x-y-z yes" "$(field PWD "$f") $(field TA_ADDR "$f") $(field ARGS "$f" | grep -q -- '--model opus' && echo yes || echo no)"
+ok "M2 ...and its title is the one given" "-x=y z" "$(field TA_TITLE "$f")"
+printf '%s\tworking\tsid-mcp-h\t%s\t\t\t%s\n' "$(date +%s)" "$MDIR" "$HOME/.claude-personal" >"$STATE/${hpane#%}.tsv"
+printf 'worker\tmcpapp\tmcpapp-x-y-z\tmcpapp\t-x=y z\n' >"$STATE/tree/sid-mcp-h"
+MCP_PANE=$mpane mcp_calls "$OUT/m2i.jsonl" "$(mcp_req 2 tagents_close address mcpapp-x-y-z)"
+ok "M2 tagents_close of a working chat is refused with exit 1" 1 "$(mcp_field "$OUT/m2i.jsonl" 2 exit)"
+MCP_PANE=$mpane mcp_calls "$OUT/m2j.jsonl" "$(mcp_req 2 tagents_close address mcpapp-x-y-z force @true)"
+ok "M2 ...and with force true it closes the working chat: exit 0, closed and the address" "0 closed${TAB}mcpapp-x-y-z" "$(mcp_field "$OUT/m2j.jsonl" 2 exit) $(mcp_field "$OUT/m2j.jsonl" 2 stdout | tr -d '\n')"
 # Not a chat of a project: the pane of the dashboard's own session, and no pane at all.
 npanes=$(tm list-panes -a -F x | wc -l | tr -d ' ')
 dpane=$(tm list-panes -t =tatest-dash -F '#{pane_id}' | head -1)
