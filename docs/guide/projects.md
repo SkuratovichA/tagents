@@ -57,6 +57,23 @@ One round, from the keyboard of the main chat of `shop`:
 
 `spawn` and `close` exit 0 when done, 1 when refused (the reason is on stderr) and 3 when run outside the pane of a chat.
 
+## What a chat is told, and `tagents tree`
+
+At every session start a chat of a project is told, in one short paragraph, its role, its project, its address, its parent and where its brief is (the copy under `briefs/` in the state directory, when it can still be read). The main chat and a lead are also told to load the skill `tagents:project-chats`, which teaches the job: when to start a chat instead of using a subagent, how to write a brief, to subscribe to the idle notice of each chat started, to check a report before passing it on, and to close a chat when it is done. A worker gets the role, the parent and the brief only. After a `/clear` or a resume the note comes again, because the chat is started with the same environment.
+
+`tagents tree` answers "where are we" without a message to every child. Run from a chat's own shell it prints a header and one line for each chat below it, a parent before its children and siblings by address, with eight fields separated by one tab (drawn aligned here):
+
+```
+address             role    parent        state    seconds  session   title                   doing
+shop-docs           worker  shop          closed   -        55f0…     docs
+shop-sal-123        lead    shop          working  42       7c1e…     SAL-123 report editing  Edit app/reports/api.py
+shop-sal-123-tests  worker  shop-sal-123  done     190      91ab…     tests for the report
+```
+
+`state` is the word of the chat's record (`working`, `done`, `blocked`, `new`) and `closed` for a chat that has a tree file and no pane. `seconds` is the time since the record last changed, and `-` for a closed chat. `session` is the whole session id and `doing` is the record's detail. A worker gets the header alone. It exits 0, 1 for a pane that is no chat of a project and 3 outside tmux.
+
+When the account the project runs on has `crossSessionInbound` set to `hold` or `refuse` in its `settings.json`, a message from a new chat is held for an approval or refused, and its report does not arrive on its own. `tagents spawn` then prints one line on standard error that names the value and the file, and starts the chat all the same. The setting is the owner's, under "Messages from your other sessions" in `/config`.
+
 ## The main chat survives
 
 The chat is started with `TA_ROLE=main`, `TA_PROJECT` and `TA_ADDR` in its environment (a chat started by another chat also has `TA_PARENT` and `TA_TITLE`). The hook files them under the chat's session id, so `/clear`, a resume from the closed-sessions picker and [resurrect](./resurrect) all start it again with the same environment: it is still the main chat.
