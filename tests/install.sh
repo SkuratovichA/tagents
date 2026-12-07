@@ -1258,16 +1258,17 @@ out=$(run); rc=$?
 ok "a copy without .claude-plugin/marketplace.json: exit status" 0 "$rc"
 ok "...gets no setup --plugins" 0 "$(plugins_count)"
 
-# The arguments install.sh builds are the ones the real verb takes: handed to it with --check and a config directory of the sandbox, nothing is written and nothing is refused.
+# The arguments install.sh builds are the ones the real verb takes. They are handed to it with --check and a config directory of the sandbox, and a stub claude is first on PATH, so no real claude is started: the verb asks it for the plugin list of that directory, once, and nothing else.
 mkorigin; with_marketplace; fresh_env
 run --quiet >/dev/null
-mkdir -p "$HOME_DIR/claude-a"
+mkdir -p "$HOME_DIR/claude-a" "$TMP/stubclaude"
+printf '#!/bin/sh\necho "${CLAUDE_CONFIG_DIR:-unset}|$*" >> "$HOME/claude.calls"\necho "[]"\n' > "$TMP/stubclaude/claude"; chmod +x "$TMP/stubclaude/claude"
 # shellcheck disable=SC2046
-out=$(env -u CLAUDE_CONFIG_DIR HOME="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" TA_CONFIG="$HOME_DIR/.config/tagents/config.toml" TMPDIR="$TMP" \
+out=$(env -u CLAUDE_CONFIG_DIR PATH="$TMP/stubclaude:$PATH" HOME="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" TA_CONFIG="$HOME_DIR/.config/tagents/config.toml" TMPDIR="$TMP" \
         bash "$ROOT/tagents" setup $(plugins_argv) --check --config-dir "$HOME_DIR/claude-a" 2>&1); rc=$?
-case $rc in 0|1) verdict=accepted ;; *) verdict="refused with status $rc" ;; esac
-ok "the real verb takes the arguments install.sh passes for the plugins" accepted "$verdict"
-lacks "...without a word about an option" "option" "$out"
+ok "the real verb takes the arguments install.sh passes for the plugins: exit status" 0 "$rc"
+ok "...asks the stub claude once, for the list of the directory it was given" "$HOME_DIR/claude-a|plugin list --json" "$(cat "$HOME_DIR/claude.calls" 2>/dev/null)"
+ok "...and, the argument being --quiet, prints nothing" "" "$out"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

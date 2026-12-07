@@ -230,6 +230,9 @@ stays worth reacting to.
                           installed in. It touches no settings.json and
                           installs no plugin that is missing. --check only says
                           which plugin is behind and exits 1 while one is
+                          behind. A plugin newer than this checkout's, or
+                          installed by an administrator (scope managed), is
+                          left alone; --quiet prints only errors
   tagents <verb> …        anything that is not one of the flags above — see
                           THE ECOSYSTEM
 

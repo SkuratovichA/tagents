@@ -22,12 +22,12 @@ usage: tagents setup [--check] [--statusline] [--config-dir DIR]... [--hooks-dir
        tagents setup --plugins [--check] [--config-dir DIR]... [--quiet]
 
 Register tagents' Claude Code hooks and status line in settings.json, adding to what is there and never replacing it.
-With --plugins, touch no settings.json: bring the installed Claude Code plugins (tagents, okb) to the versions of this checkout, in every config directory. A plugin that is not installed is not installed.
+With --plugins, touch no settings.json: bring the installed Claude Code plugins (tagents, okb) to the versions of this checkout, in every config directory. A plugin that is not installed is not installed, one that is newer than the checkout or installed by an administrator (scope managed) is left alone.
 
   --check           say what would be added (with --plugins: which plugin is behind) and write nothing; exit 1 while anything is missing
   --plugins         update the plugins instead; cannot be combined with --statusline or --hooks-dir
   --statusline      replace a status line of your own with tagents' one (the old file is kept)
-  --config-dir DIR  set up DIR/settings.json instead of ~/.claude, $CLAUDE_CONFIG_DIR and the profiles (repeatable)
+  --config-dir DIR  set up DIR/settings.json (with --plugins: look at the plugins of DIR) instead of ~/.claude, $CLAUDE_CONFIG_DIR and the profiles (repeatable)
   --hooks-dir DIR   a directory that may hold the hook scripts (repeatable; install.sh passes its own)
   --quiet           print only refusals and errors
 EOF
@@ -317,8 +317,8 @@ setup_one() {  # <config dir>
 }
 
 # Every config directory setup_dirs names, each physical directory once, <function> run on the ones that exist. A missing named one is an error, a missing default one a note. Returns 1 when anything failed.
-setup_each() {  # <function>
-  local fn=$1 kind dir why key list rc=0 found=0 seen_dirs=''
+setup_each() {  # <function> <what is said when there is no directory>
+  local fn=$1 none=$2 kind dir why key list rc=0 found=0 seen_dirs=''
   list=$(setup_dirs)
   while IFS="$US" read -r kind dir why <&3; do
     [ -n "$dir" ] || continue
@@ -338,7 +338,7 @@ setup_each() {  # <function>
   done 3<<EOF
 $list
 EOF
-  [ "$found" = 1 ] || [ "$rc" = 1 ] || setup_say "no Claude Code config directory found, so nothing was set up: start Claude Code once, then run tagents setup"
+  [ "$found" = 1 ] || [ "$rc" = 1 ] || setup_say "$none"
   return "$rc"
 }
 
@@ -369,15 +369,30 @@ setup_plg_list() {  # <config dir> <label>
   cp "$SETUP_SCRATCH/cout" "$SETUP_SCRATCH/list"
 }
 
-# The entries of $SETUP_SCRATCH/list that are a plugin of the marketplace and are not at the checkout's version, one `id<US>scope<US>version<US>wanted<US>project folder` line each.
-setup_plg_behind() {
+# The entries of $SETUP_SCRATCH/list that are a plugin of the marketplace and that the checkout names, one `id<US>scope<US>version<US>wanted<US>project folder` line each.
+setup_plg_entries() {
   jq -r --arg m "$SETUP_PLG_MARKET" --argjson want "$SETUP_PLG_WANT" '
     .[] | objects | (.id // "") as $id
     | select($id | endswith("@" + $m))
     | ($id | .[0:(length - ($m | length) - 1)]) as $n
     | select($want | has($n))
-    | select((.version // "") != $want[$n])
     | [$id, (.scope // "user"), (.version // ""), $want[$n], (.projectPath // "")] | join("\u001f")' "$SETUP_SCRATCH/list"
+}
+
+# How a version compares with another, part by part as numbers (a part that is not a number counts as 0): lt, eq or gt.
+setup_ver_cmp() {  # <version> <version>
+  local a=$1 b=$2 x y
+  while [ -n "$a$b" ]; do
+    x=${a%%.*}; y=${b%%.*}
+    case $a in *.*) a=${a#*.} ;; *) a='' ;; esac
+    case $b in *.*) b=${b#*.} ;; *) b='' ;; esac
+    case $x in ''|*[!0-9]*) x=0 ;; esac
+    case $y in ''|*[!0-9]*) y=0 ;; esac
+    x=$((10#$x)); y=$((10#$y))
+    if [ "$x" -lt "$y" ]; then echo lt; return 0; fi
+    if [ "$x" -gt "$y" ]; then echo gt; return 0; fi
+  done
+  echo eq
 }
 
 # The version one entry of $SETUP_SCRATCH/list has now, empty when it is gone.
@@ -386,17 +401,33 @@ setup_plg_version() {  # <id> <scope> <project folder>
     [ .[] | objects | select(.id == $id and (.scope // "user") == $scope and (.projectPath // "") == $path) | .version // "" ] | .[0] // ""' "$SETUP_SCRATCH/list"
 }
 
-# One config directory. With nothing behind, nothing but the list was asked of claude.
+# One config directory. Settled before anything is asked of claude, in both modes: an entry of scope managed is an administrator's and is left alone, an entry newer than the copy is left alone with a line, and an entry of a project or local scope whose folder is gone is skipped with a line. What is left is behind, and with nothing behind only the list was asked of claude.
 setup_plg_one() {  # <config dir>
-  local d=$1 label behind='' id scope have want path where cwd failed=0 tried='' new
+  local d=$1 label behind='' entries id scope have want path where cwd failed=0 tried='' new total=0 said=0
   label=$(tilde_of "$d")
   setup_plg_list "$d" "$label" || return 1
-  behind=$(setup_plg_behind)
+  entries=$(setup_plg_entries)
+  while IFS="$US" read -r id scope have want path; do
+    [ -n "$id" ] || continue
+    total=$((total + 1))
+    [ "$scope" != managed ] || continue
+    where=''; [ "$scope" = user ] || where=" ($scope, $path)"
+    case $(setup_ver_cmp "$have" "$want") in
+      eq) continue ;;
+      gt) setup_say "$label: $id is at $have, ahead of the copy's $want, left alone$where"; said=1; continue ;;
+    esac
+    if [ "$scope" != user ] && [ ! -d "$path" ]; then
+      setup_say "$label: $id$where: the project folder is gone, skipped"; said=1; continue
+    fi
+    behind=$behind${behind:+$SETUP_NL}$id$US$scope$US$have$US$want$US$path
+  done <<EOF
+$entries
+EOF
   if [ -z "$behind" ]; then
-    if [ "$(jq --arg m "$SETUP_PLG_MARKET" '[ .[] | objects | select((.id // "") | endswith("@" + $m)) ] | length' "$SETUP_SCRATCH/list")" = 0 ]; then
+    if [ "$total" = 0 ]; then
       setup_say "$label: none of the plugins of $SETUP_PLG_MARKET is installed here"
-    else
-      setup_say "$label: already set up"
+    elif [ "$said" = 0 ]; then
+      setup_say "$label: the Claude Code plugins are up to date"
     fi
     return 0
   fi
@@ -415,14 +446,7 @@ EOF
   fi
   while IFS="$US" read -r id scope have want path; do
     cwd=$HOME; where=''
-    if [ "$scope" != user ]; then
-      where=" ($scope, $path)"
-      if [ ! -d "$path" ]; then
-        setup_say "$label: $id$where: the project folder is gone, skipped"
-        continue
-      fi
-      cwd=$path
-    fi
+    if [ "$scope" != user ]; then where=" ($scope, $path)"; cwd=$path; fi
     if ! setup_claude "$d" "$cwd" plugin update "$id" --scope "$scope"; then
       setup_err "$label: claude plugin update $id --scope $scope failed$where"; setup_claude_said; failed=1; continue
     fi
@@ -461,15 +485,11 @@ setup_plugins() {  # <checkout root>
     [ -n "$ver" ] || { setup_err "cannot read the version of $name from $src/.claude-plugin/plugin.json"; return 1; }
     SETUP_PLG_WANT=$(jq -c --arg n "$name" --arg v "$ver" '.[$n] = $v' <<<"$SETUP_PLG_WANT")
   done < <(jq -r '.plugins[]? | [.name, .source] | join("\u001f")' "$mp")
-  if ! command -v claude >/dev/null 2>&1; then
-    setup_say "the Claude Code plugins were not looked at: claude is not on PATH"
-    return 0
-  fi
   SETUP_SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/tagents-setup.XXXXXX" 2>/dev/null) || { SETUP_SCRATCH=''; setup_err "cannot make a temporary directory"; return 1; }
   trap 'setup_cleanup; exit 130' INT
   trap 'setup_cleanup; exit 143' TERM
   trap 'setup_cleanup; exit 129' HUP
-  setup_each setup_plg_one || rc=1
+  setup_each setup_plg_one "no Claude Code config directory found, so no plugin was looked at: start Claude Code once, then run tagents setup --plugins" || rc=1
   if [ "$SETUP_PLG_MOVED" = 1 ]; then
     setup_say "sessions started before this keep the old plugin until they are restarted"
   fi
@@ -503,6 +523,10 @@ setup_cmd() {
   SETUP_CHECK=$check; SETUP_QUIET=$quiet; SETUP_REPLACE=$sl
   SETUP_SEEN=''; SETUP_TMPF=''; SETUP_BAK=''; SETUP_SCRATCH=''
 
+  if [ "$plug" = 1 ] && ! command -v claude >/dev/null 2>&1; then
+    setup_say "the Claude Code plugins were not looked at: claude is not on PATH"
+    return 0
+  fi
   command -v jq >/dev/null 2>&1 || { setup_err "jq is not installed, and it is what edits settings.json without breaking it (brew install jq)"; return 1; }
   case $TA_LIB in
     */lib/tagents) root=${TA_LIB%/lib/tagents} ;;
@@ -528,7 +552,7 @@ setup_cmd() {
     setup_cleanup; trap - INT TERM HUP; return 1
   fi
 
-  setup_each setup_one || rc=1
+  setup_each setup_one "no Claude Code config directory found, so nothing was set up: start Claude Code once, then run tagents setup" || rc=1
 
   setup_cleanup
   trap - INT TERM HUP

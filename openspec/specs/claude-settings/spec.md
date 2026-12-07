@@ -183,7 +183,7 @@ For a config directory D the entries SHALL name the first of `D/hooks`, each `--
 - **THEN** `--check` names the file and the reason and exits 1
 
 ### Requirement: The installer runs setup when the registration may have changed
-`install.sh` SHALL run `tagents setup` after it installed the hooks and the LaunchAgent, with `--quiet` under `--quiet` and each of its `--hooks-dir`: on a first install, and on an update to a commit whose `hooks/claude-settings.json` differs from the one it moved from, and on no other run, so the daily update does not re-add what somebody removed. It SHALL NOT run it under `--check`. A failure SHALL be a warning, and the run ends with exit 1 after everything else is installed.
+`install.sh` SHALL run `tagents setup`, the settings mode, after it installed the hooks and the LaunchAgent, with `--quiet` under `--quiet` and each of its `--hooks-dir`: on a first install, and on an update to a commit whose `hooks/claude-settings.json` differs from the one it moved from, and on no other run. It SHALL NOT run it under `--check`. A failure SHALL be a warning, and the run ends with exit 1 after everything else is installed.
 
 #### Scenario: A first install
 - **WHEN** `install.sh` runs on a machine with no managed copy
@@ -195,11 +195,11 @@ For a config directory D the entries SHALL name the first of `D/hooks`, each `--
 
 #### Scenario: An update that does not
 - **WHEN** an update moves the copy and `hooks/claude-settings.json` is the same in both commits, or the copy is already up to date
-- **THEN** setup does not run, so an entry the person removed stays removed
+- **THEN** the settings mode does not run, so an entry the person removed stays removed, while `tagents setup --plugins` runs as the plugins requirement says
 
 #### Scenario: A check
 - **WHEN** `install.sh --check` runs
-- **THEN** setup does not run and no `settings.json` is touched
+- **THEN** neither mode of setup runs and no `settings.json` is touched
 
 #### Scenario: Setup fails
 - **WHEN** setup exits 1 during an install, because one `settings.json` is not valid JSON
