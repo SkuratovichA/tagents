@@ -1218,7 +1218,8 @@ n8=$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')
 tree_as "$TSM" >/dev/null 2>&1; tree_as "$TSL" >/dev/null 2>&1
 sleep 0.5
 ok "T8 tree starts no claude" "$n8" "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
-ok "T8 ...and writes no file under the state directory" "" "$(find "$STATE" -type f ! -name '.counts.tally' -newer "$ROOT/t8.mark" | head -n 3)"
+# the dashboard's refresher keeps dot-files of its own in the state directory (.counts.*, .refresher.*)
+ok "T8 ...and writes no file under the state directory" "" "$(find "$STATE" -type f ! -name '.*' -newer "$ROOT/t8.mark" | head -n 3)"
 
 # ---------------------------------------------------------------------------
 t "W1-W3, F1. spawn warns when the account would hold a child's report; the lead's brief names tree"
