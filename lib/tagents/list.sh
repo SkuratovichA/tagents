@@ -288,7 +288,9 @@ list() {
       bdgw = ("badge" in hid) ? 0 : badgew
       ctxw = 0; burnw = 0; projw = 0; locw = 0; mdlw = 0; acctw = 0
       room = avail - fixedw() - 1
-      dmin = (mxdet < 10) ? mxdet : 10
+      # A hidden detail needs no room, so the other columns are let in as if it needed nothing.
+      dethid = ("detail" in hid)
+      dmin = dethid ? 0 : ((mxdet < 10) ? mxdet : 10)
       # A hidden column is never let in, so its width goes to the detail exactly as a narrow pane would give it there. Nothing moves: the order the columns are drawn in never changes.
       if (mxctx  && !("ctx"   in hid)) ctxw  = admit(5, 0)
       if (mxcost && !("cost"  in hid)) burnw = admit(7, dmin)
@@ -310,9 +312,19 @@ list() {
       }
       fixed = fixedw()
       detw = avail - fixed - 1
-      if (detw < 6) detw = 0
+      if (detw < 6 || dethid) detw = 0
     }
     function capw(w, cap) { return (w > cap) ? cap : w }
+    # An MCP tool is drawn under its own name: mcp__server__tool becomes tool, whatever follows the first word stays. A first word that is only mcp__ something, with no second pair of underscores or no tool after it, is drawn as stored.
+    function mcpname(d,   sp, w, r, i) {
+      sp = index(d, " ")
+      w = sp ? substr(d, 1, sp - 1) : d
+      if (substr(w, 1, 5) != "mcp__") return d
+      r = substr(w, 6)
+      i = index(r, "__")
+      if (i < 2 || i + 2 > length(r)) return d
+      return substr(r, i + 2) (sp ? substr(d, sp) : "")
+    }
     # Lets a column of width w in when the row still has room for it and leaves
     # the detail at least floor columns; the width it got, or 0.
     function admit(w, floor) {
@@ -656,6 +668,7 @@ list() {
         # a session that fanned work out through `claude -p` has it fanned out
         # just as much as one that used the Agent tool.
         nkid = subs[p] + livekids[p]
+        d = mcpname(d)
         pre = (islive && nkid > 0) ? sprintf("⑂%d ", nkid) : ""
         nm = nameof(p, rsid[n], dir)
         # THE MAIN CHAT OF A PROJECT carries a diamond and is the first row of its group, whatever the order; only in the tree, where a group is there to be first in.

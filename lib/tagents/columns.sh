@@ -28,7 +28,8 @@ ctx${TAB}the live context size
 cost${TAB}every figure in dollars — the column, the ⑂ share, the /5h total
 model${TAB}which model the session is set to
 acct${TAB}the account name, on the widest lists
-loc${TAB}which pane the agent is in"
+loc${TAB}which pane the agent is in
+detail${TAB}what the chat is doing: its last tool, its prompt or its question"
 
 # WITH NO usage.watch THERE IS NO MONEY TO SHOW, so cost is neither offered nor
 # drawn: it drops out of the picker and reads as hidden, while $STATE_DIR/cols

@@ -1389,6 +1389,43 @@ ok "...and .order-recent survives it" yes "$([ -e "$OM/.order-recent" ] && echo 
 ok "a header below the compact threshold is empty, there is no room for key hints" "" "$(env TMUX="$TMUXV" bash "$TA" --header 20)"
 has "a header at 34 columns still carries the keys" "keys" "$(env TMUX="$TMUXV" bash "$TA" --header 34)"
 
+# ---------------------------------------------------------------------------
+t "3. the detail: an MCP tool under its own name, and a cell that can be hidden"
+# ---------------------------------------------------------------------------
+# A copy of the live agent's record with another detail, and the long label of section 1b, so a check can tell how much of the name a width leaves it.
+detail_state() {  # <detail> -> a state dir whose live agent says that
+  local d="$ROOT/state-det.$$.$RANDOM"
+  mkdir -p "$d"
+  awk -F'\t' -v OFS='\t' -v x="$1" '{ $6 = x; print }' "$STATE/${A#%}.tsv" >"$d/${A#%}.tsv"
+  printf 'sid-live\t%s\n' "$LONG" >"$d/labels.tsv"
+  printf '%s' "$d"
+}
+det_row() {  # <detail> <cols> [VAR=value ...] -> the live agent's row
+  local d=$1 c=$2
+  shift 2
+  row_of "$A" "$(rows_at "$c" TA_STATE_DIR="$(detail_state "$d")" "$@")"
+}
+has   "L1 an MCP tool is drawn under its own name" "add_comment" "$(det_row 'mcp__team-tasks__add_comment' 140)"
+hasnt "L1 ...without the server in front of it" "mcp__" "$(det_row 'mcp__team-tasks__add_comment' 140)"
+has   "L1 a finished MCP call keeps its mark" "knowledge_search ✓" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓' 140)"
+hasnt "L1 ...and loses the server and the plugin" "mcp__" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓' 140)"
+has   "L1 an MCP call keeps its argument" "knowledge_search ✓ tagents" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓ tagents' 140)"
+has   "L1 a first word that only starts with mcp__ is drawn as stored" "mcp__broken ✓" "$(det_row 'mcp__broken ✓' 140)"
+has   "L1 ...and so is mcp__ with an empty tool" "mcp__srv__ ✓" "$(det_row 'mcp__srv__ ✓' 140)"
+has   "L1 mcp__ later in the text is not a tool name" "Bash mcp__a__b" "$(det_row 'Bash mcp__a__b' 140)"
+
+LONGDET="Read ✓ some/deep/dir/with/a/very/long/path/to/the/file.ts"
+has   "L2 with the detail shown it is on the row" "file.ts" "$(det_row "$LONGDET" 140)"
+hasnt "L2 with detail hidden the row carries none of its text" "Read" "$(det_row "$LONGDET" 140 TA_HIDE_COLS=detail)"
+hasnt "L2 ...nor the argument" "file.ts" "$(det_row "$LONGDET" 140 TA_HIDE_COLS=detail)"
+hasnt "L2 at 60 columns with the detail shown the long name is cut" "$LONG" "$(det_row "$LONGDET" 60 TA_HIDE_COLS=ctx,cost,model,acct,loc)"
+has   "L2 ...and with it hidden the name takes the room" "$LONG" "$(det_row "$LONGDET" 60 TA_HIDE_COLS=ctx,cost,model,acct,loc,detail)"
+has   "L2 hiding the detail leaves the other columns where they are" ":1.0" "$(det_row "$LONGDET" 140 TA_HIDE_COLS=detail)"
+
+has   "L4 the columns dialog lists detail" "detail" "$(run --col-rows)"
+ok    "L4 ...last" "detail" "$(run --col-rows | tail -1 | cut -f1)"
+hasnt "L4 detail is shown by default" "detail" "$(run --hidden-cols)"
+
 tm kill-pane -t "$A2" 2>/dev/null
 tm kill-pane -t "$B" 2>/dev/null
 
