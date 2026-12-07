@@ -2211,7 +2211,7 @@ ok "...as the uclen of list.sh does" "$(lens "$UCLEN_LIST")" "$(lens "$UCLEN_TU"
 ok "...as the one of timeline.sh does" "$(lens "$UCLEN_TIME")" "$(lens "$UCLEN_TU")"
 ok "...as the one of dash.sh does" "$(lens "$UCLEN_DASH")" "$(lens "$UCLEN_TU")"
 
-# tilde: the home directory as a tilde, only up to a slash. Five copies, four of them awk (here, list.sh, closed.sh, timeline.sh) and tilde_of in core.sh, which is bash.
+# tilde: the home directory as a tilde, only up to a slash. Six copies, four of them awk (here, list.sh, closed.sh, timeline.sh), tilde_of in core.sh, which is bash, and the jq of the state hook.
 TILDE_TU=$(sed -n '/function tilde(/p' "$TU")
 TILDE_LIST=$(sed -n '/function tilde(/p' "$LIBT/list.sh")
 TILDE_CLOSED=$(sed -n '/function tilde(/p' "$LIBT/closed.sh")
@@ -2240,6 +2240,19 @@ ok "...as tilde_of of core.sh does" "$TILDE_WANT" "$(tildes_of /Users/a)"
 NOHOME_WANT='/Users/a|/Users/a/|/Users/a/x|/Users/ab/x|/Users/a b|/Users|/x||Users/a/x|/Users/a/x/Users/a|'
 ok "with no home nothing is shortened, here and in list.sh, closed.sh and timeline.sh" "$NOHOME_WANT$NOHOME_WANT$NOHOME_WANT$NOHOME_WANT" \
    "$(tildes "$TILDE_TU" '')$(tildes "$TILDE_LIST" '')$(tildes "$TILDE_CLOSED" '')$(tildes "$TILDE_TIME" '')"
+# The sixth copy is the jq of the state hook, which shortens the path of a tool call. A path under the working directory goes relative, so the fixture runs with a cwd no path is under.
+HKSHIM="$ROOT/hk-shim"; mkdir -p "$HKSHIM"; printf '#!/bin/sh\nexit 1\n' >"$HKSHIM/tmux"; chmod +x "$HKSHIM/tmux"
+tildes_hook() {  # <home>: each path as the hook stores it
+  local p sd
+  for p in "${TILDE_PATHS[@]}"; do
+    sd=$(mktemp -d "$ROOT/hk.XXXXXX")
+    jq -nc --arg p "$p" '{hook_event_name:"PostToolUse",session_id:"s",cwd:"/nowhere",tool_name:"Read",tool_input:{file_path:$p}}' |
+      env PATH="$HKSHIM:$PATH" TMUX="$ROOT/no-such-socket,0,0" TMUX_PANE=%7 TA_STATE_DIR="$sd" HOME="$1" sh "$HERE/../hooks/tmux-agent-state.sh" >/dev/null 2>&1
+    printf '%s|' "$(awk -F'\t' 'NR == 1 { print $6 }' "$sd/7.tsv" 2>/dev/null | sed -e "s/^Read $(printf '\342\234\223')//" -e 's/^ //')"
+  done
+}
+ok "...as the jq of the state hook does, for the same paths" "$TILDE_WANT" "$(tildes_hook /Users/a)"
+ok "...and with no home the hook shortens nothing" "$NOHOME_WANT" "$(tildes_hook '')"
 
 # ---------------------------------------------------------------------------
 t "29. the home directory is a prefix of a path only up to a slash"

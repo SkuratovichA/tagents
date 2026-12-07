@@ -1389,6 +1389,79 @@ ok "...and .order-recent survives it" yes "$([ -e "$OM/.order-recent" ] && echo 
 ok "a header below the compact threshold is empty, there is no room for key hints" "" "$(env TMUX="$TMUXV" bash "$TA" --header 20)"
 has "a header at 34 columns still carries the keys" "keys" "$(env TMUX="$TMUXV" bash "$TA" --header 34)"
 
+# ---------------------------------------------------------------------------
+t "3. the detail: an MCP tool under its own name, and a cell that can be hidden"
+# ---------------------------------------------------------------------------
+# A copy of the live agent's record with another detail, and the long label of section 1b, so a check can tell how much of the name a width leaves it.
+detail_state() {  # <detail> -> a state dir whose live agent says that
+  local d="$ROOT/state-det.$$.$RANDOM"
+  mkdir -p "$d"
+  awk -F'\t' -v OFS='\t' -v x="$1" '{ $6 = x; print }' "$STATE/${A#%}.tsv" >"$d/${A#%}.tsv"
+  printf 'sid-live\t%s\n' "$LONG" >"$d/labels.tsv"
+  printf '%s' "$d"
+}
+det_row() {  # <detail> <cols> [VAR=value ...] -> the live agent's row
+  local d=$1 c=$2
+  shift 2
+  row_of "$A" "$(rows_at "$c" TA_STATE_DIR="$(detail_state "$d")" "$@")"
+}
+has   "L1 an MCP tool is drawn under its own name" "add_comment" "$(det_row 'mcp__team-tasks__add_comment' 140)"
+hasnt "L1 ...without the server in front of it" "mcp__" "$(det_row 'mcp__team-tasks__add_comment' 140)"
+has   "L1 a finished MCP call keeps its mark" "knowledge_search ✓" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓' 140)"
+hasnt "L1 ...and loses the server and the plugin" "mcp__" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓' 140)"
+has   "F3 mcp__srv__a__b is drawn a__b" "a__b" "$(det_row 'mcp__srv__a__b ✓' 140)"
+hasnt "F3 ...without the server" "mcp__" "$(det_row 'mcp__srv__a__b ✓' 140)"
+has   "L1 an MCP call keeps its argument" "knowledge_search ✓ tagents" "$(det_row 'mcp__plugin_tagents_knowledge__knowledge_search ✓ tagents' 140)"
+has   "L1 a first word that only starts with mcp__ is drawn as stored" "mcp__broken ✓" "$(det_row 'mcp__broken ✓' 140)"
+has   "L1 ...and so is mcp__ with an empty tool" "mcp__srv__ ✓" "$(det_row 'mcp__srv__ ✓' 140)"
+has   "L1 mcp__ later in the text is not a tool name" "Bash mcp__a__b" "$(det_row 'Bash mcp__a__b' 140)"
+
+LONGDET="Read ✓ some/deep/dir/with/a/very/long/path/to/the/file.ts"
+has   "L2 with the detail shown it is on the row" "file.ts" "$(det_row "$LONGDET" 140)"
+hasnt "L2 with detail hidden the row carries none of its text" "Read" "$(det_row "$LONGDET" 140 TA_HIDE_COLS=detail)"
+hasnt "L2 ...nor the argument" "file.ts" "$(det_row "$LONGDET" 140 TA_HIDE_COLS=detail)"
+hasnt "L2 at 60 columns with the detail shown the long name is cut" "$LONG" "$(det_row "$LONGDET" 60 TA_HIDE_COLS=ctx,cost,model,acct,loc)"
+has   "L2 ...and with it hidden the name takes the room" "$LONG" "$(det_row "$LONGDET" 60 TA_HIDE_COLS=ctx,cost,model,acct,loc,detail)"
+# A column that the detail keeps out at a width comes in at the same width once the detail is hidden: the room goes to the other columns.
+has   "L2 the location is not admitted at 62 columns with a long detail shown" "NOLOC" "$(r=$(det_row "$LONGDET" 62 TA_HIDE_COLS=ctx,cost,model,acct); case "$r" in *:1.0*) echo LOC ;; *) echo NOLOC ;; esac)"
+has   "L2 ...and is admitted at the same width with the detail hidden" ":1.0" "$(det_row "$LONGDET" 62 TA_HIDE_COLS=ctx,cost,model,acct,detail)"
+
+# HIDING THE DETAIL HIDES THE WHOLE CELL: the tool or prompt text, the subagent prefix and the directory prefix of a nested row. A nested row pays its extra tee out of its name, so no row is wider than the pane. A parent with a live child and a subagent file is the row with a subagent count; the child is the nested row.
+mkdir -p "$STATE/sub"
+printf '%s\tBash x\n' "$(date +%s)" >"$STATE/sub/${A2#%}.a1"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" working sid-kid "$REPO" "" "mcp__team-tasks__add_comment" "" "$$" "" "" "${A2#%}" sid-live2 >"$STATE/s-kid.tsv"
+said %s-kid 30
+# A worker under a lead under a main chat is two levels down: its tee is three columns deeper.
+mkdir -p "$STATE/tree"
+for pr in "s-tmain:main:pj:" "s-tlead:lead:pj-a:pj" "s-tworker:worker:pj-a-b:pj-a"; do
+  IFS=: read -r pk prole paddr ppar <<<"$pr"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" working "sid-$pk" "$REPO" "" "work of $pk" >"$STATE/$pk.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$prole" pj "$paddr" "$ppar" "" >"$STATE/tree/sid-$pk"
+  said "%$pk" 30
+done
+has   "F3 an MCP call on a nested row keeps the directory prefix and the short name" "$(basename "$REPO")  add_comment" "$(row_of %s-kid "$(rows_at 140)")"
+hasnt "F3 ...without the server" "mcp__" "$(row_of %s-kid "$(rows_at 140)")"
+has   "F1 with the detail shown the parent says how many subagents it has" "⑂" "$(row_of "$A2" "$(rows_at 80)")"
+for cw in 61 80; do
+  for hide in detail ctx,cost,model,acct,loc,detail; do
+    HR=$(rows_at "$cw" TA_HIDE_COLS=$hide)
+    for who in "$A2" %s-kid %s-tworker; do
+      r=$(row_of "$who" "$HR")
+      n=$(printf '%s' "$r" | perl -CS -ne 'print length($_)')
+      ok  "F1 at $cw columns, hidden $hide: the row of $who fits the pane (is $n)" yes "$([ "${n:-999}" -le $((cw - 3)) ] && echo yes || echo no)"
+      hasnt "F1 ...and carries no subagent prefix" "⑂" "$r"
+    done
+  done
+done
+rm -rf "$STATE/sub" "$STATE/s-kid.tsv" "$STATE/s-tmain.tsv" "$STATE/s-tlead.tsv" "$STATE/s-tworker.tsv" "$STATE/tree" "$STATE/prompt/s-kid" "$STATE/prompt/s-tmain" "$STATE/prompt/s-tlead" "$STATE/prompt/s-tworker"
+
+has   "L4 the columns dialog lists detail" "detail" "$(run --col-rows)"
+ok    "F4 every description of the dialog starts in the same column" 1 \
+      "$(run --col-rows | awk -F'\t' '{ d = $2; sub(/^\[.\] [^ ]+ +/, "", d); print length($2) - length(d) }' | sort -u | wc -l | tr -d ' ')"
+ok    "L4 ...last" "detail" "$(run --col-rows | tail -1 | cut -f1)"
+hasnt "L4 detail is shown by default" "detail" "$(run --hidden-cols)"
+
 tm kill-pane -t "$A2" 2>/dev/null
 tm kill-pane -t "$B" 2>/dev/null
 

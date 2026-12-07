@@ -312,7 +312,7 @@ The model column SHALL show the model the session is set to now, as reported by 
 - **THEN** the column reads `haiku4.5`
 
 ### Requirement: Columns can be hidden with ctrl-w
-`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing.
+`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing; hiding `detail` gives its room to the name.
 
 #### Scenario: Toggle twice
 - **WHEN** the user presses `enter` on `cost` in the picker twice
@@ -565,3 +565,21 @@ The list SHALL open the tree file of a chat only when its pane has a record and 
 #### Scenario: Files of chats that are gone
 - **WHEN** a directory holds 200 tree files that cannot be read and no running chat names them
 - **THEN** the list is the same, starts the same number of programs and prints no error
+
+### Requirement: An MCP tool is drawn under its own name
+When the first word of a row's detail is `mcp__<server>__<tool>`, the list SHALL draw `<tool>` in its place and keep the rest of the detail; the record keeps the full name. A first word that only starts with `mcp__` and has no server and tool part SHALL be drawn as stored.
+
+#### Scenario: A finished MCP call
+- **WHEN** a row's detail is `mcp__plugin_tagents_knowledge__knowledge_search ✓`
+- **THEN** the row says `knowledge_search ✓`
+
+#### Scenario: Not a tool name
+- **WHEN** a row's detail is `mcp__broken ✓`
+- **THEN** the row says `mcp__broken ✓`
+
+### Requirement: The detail can be hidden
+`detail` SHALL be a column of the `ctrl-w` dialog, last in it and shown by default. Hidden, it hides the whole cell: the tool or prompt text, the subagent prefix, the directory prefix and the hint of a closed row. The other columns SHALL be let in as if it needed nothing, and the name SHALL take the room, a nested row paying its extra tee out of its name.
+
+#### Scenario: A hidden detail
+- **WHEN** the user hides `detail`
+- **THEN** no row shows what its chat is doing, and a long name is spelled out where the detail had cut it

@@ -127,7 +127,7 @@ list() {
     function base(p,   n, a) { n = split(p, a, "/"); return n ? a[n] : p }
     # keep the tail of a location: "…iana-cms_git:2.1" beats "git@github_com_A"
     function tailfit(s, w) { return (length(s) <= w) ? s : "…" substr(s, length(s)-w+2) }
-    # The home directory as a tilde. It is a prefix of a path only up to a slash, so /Users/ab/x is not under /Users/a, and no home shortens nothing. Copies, pinned to each other by section 28 of tests/tusage.sh: AWK_TILDE in tusage, tilde in closed.sh and timeline.sh, tilde_of in core.sh (bash).
+    # The home directory as a tilde. It is a prefix of a path only up to a slash, so /Users/ab/x is not under /Users/a, and no home shortens nothing. Copies, pinned to each other by section 28 of tests/tusage.sh: AWK_TILDE in tusage, tilde in closed.sh and timeline.sh, tilde_of in core.sh (bash), sp in the jq of hooks/tmux-agent-state.sh.
     function tilde(p) { return (home != "" && (p == home || index(p, home "/") == 1)) ? "~" substr(p, length(home)+1) : p }
     function dirname(p) { return (p == home) ? "~" : base(p) }
     # A group key is s:<session> or w: (the trailing group of rows without a window). A session group shows the session path, the other none.
@@ -288,7 +288,9 @@ list() {
       bdgw = ("badge" in hid) ? 0 : badgew
       ctxw = 0; burnw = 0; projw = 0; locw = 0; mdlw = 0; acctw = 0
       room = avail - fixedw() - 1
-      dmin = (mxdet < 10) ? mxdet : 10
+      # A hidden detail needs no room, so the other columns are let in as if it needed nothing.
+      dethid = ("detail" in hid)
+      dmin = dethid ? 0 : ((mxdet < 10) ? mxdet : 10)
       # A hidden column is never let in, so its width goes to the detail exactly as a narrow pane would give it there. Nothing moves: the order the columns are drawn in never changes.
       if (mxctx  && !("ctx"   in hid)) ctxw  = admit(5, 0)
       if (mxcost && !("cost"  in hid)) burnw = admit(7, dmin)
@@ -310,9 +312,19 @@ list() {
       }
       fixed = fixedw()
       detw = avail - fixed - 1
-      if (detw < 6) detw = 0
+      if (detw < 6 || dethid) detw = 0
     }
     function capw(w, cap) { return (w > cap) ? cap : w }
+    # An MCP tool is drawn under its own name: mcp__server__tool becomes tool, whatever follows the first word stays. A first word that is only mcp__ something, with no second pair of underscores or no tool after it, is drawn as stored.
+    function mcpname(d,   sp, w, r, i) {
+      sp = index(d, " ")
+      w = sp ? substr(d, 1, sp - 1) : d
+      if (substr(w, 1, 5) != "mcp__") return d
+      r = substr(w, 6)
+      i = index(r, "__")
+      if (i < 2 || i + 2 > length(r)) return d
+      return substr(r, i + 2) (sp ? substr(d, sp) : "")
+    }
     # Lets a column of width w in when the row still has room for it and leaves
     # the detail at least floor columns; the width it got, or 0.
     function admit(w, floor) {
@@ -656,6 +668,7 @@ list() {
         # a session that fanned work out through `claude -p` has it fanned out
         # just as much as one that used the Agent tool.
         nkid = subs[p] + livekids[p]
+        d = mcpname(d)
         pre = (islive && nkid > 0) ? sprintf("⑂%d ", nkid) : ""
         nm = nameof(p, rsid[n], dir)
         # THE MAIN CHAT OF A PROJECT carries a diamond and is the first row of its group, whatever the order; only in the tree, where a group is there to be first in.
@@ -780,7 +793,10 @@ list() {
         row = row sprintf(" %6s  ", cagt[i])
         # Immediately before the name, where the eye is already going.
         if (bdgw)  row = row DIM ufit(cbdg[i], bdgw) R " "
-        row = row ufit(cnm[i], namew)
+        # A hidden detail hides the whole cell, so a nested row pays its extra tee of three columns per level out of its name instead.
+        nw = namew
+        if (dethid) { nw = namew - 3 * rnest[i]; if (nw < 1) nw = 1 }
+        row = row ufit(cnm[i], nw)
         # Flat mode only: in the tree the group header above the row says this.
         if (projw) row = row " " DIM ufit(gname(rg[i]), projw) R
         if (ctxw)  row = row sprintf(" %s%*s%s", ctxcol(ccx[i]), ctxw, tok(ccx[i]), R)
@@ -804,6 +820,7 @@ list() {
         # columns the subagent prefix takes in front of the detail.
         dw = detw - 3 * rnest[i]
         if (dw < 0) dw = 0
+        if (dethid) { rbody[i] = row; continue }
         if (dw) {
           dtl = cdtl[i]
           if (uclen(dtl) > dw - prew) dtl = (dw - prew > 1) ? uclip(dtl, dw - prew - 1) "…" : ""
