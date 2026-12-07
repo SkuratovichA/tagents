@@ -36,7 +36,7 @@ A line of work that will itself split (a ticket, a feature) is a lead. One bound
    # shop-tests-for-the-report-api	%142	shop:3
    ```
 
-   `--role lead` starts a lead. `--dir DIR` starts the chat in another directory, such as a worktree you made for it (default: your own directory). `--model ALIAS` picks a worker's model (default: the configured worker model, `sonnet`). tagents copies the brief, adds a footer saying who started the chat and how to report, and gives the chat that copy as its first prompt. The title is what the owner reads in the list: say what the chat is for.
+   `--role lead` starts a lead. `--dir DIR` starts the chat in another directory, such as a worktree you made for it (default: your own directory). `--model ALIAS` picks a worker's model (default: the configured worker model, `sonnet`). tagents copies the brief, adds a footer saying who started the chat and how to report, and starts the chat with a first prompt that tells it to read that copy. The title is what the owner reads in the list: say what the chat is for.
 3. **Subscribe to its idle notice**: SendMessage with `to` set to the address that was printed, `notify_when_idle: true`, and no message. A chat that finished before you subscribed has already sent its report, and `tagents tree` shows it `done`.
 4. **Start every chat before your own part of the work**, so they run while you do it. Then tell the owner in one line what you started, and end your turn when your own part is done. A report from a chat reaches you at your next tool call, or wakes you when you are idle. The idle notice reaches you only while you are idle.
 
@@ -49,7 +49,7 @@ A line of work that will itself split (a ticket, a feature) is a lead. One bound
 | `address` | where a message to that chat goes |
 | `role`, `parent` | its place in the tree |
 | `state` | `working` in a turn; `done` its turn ended; `blocked` it waits for the owner (a permission or a question); `new` just started; `closed` its window is gone and it can be resumed |
-| `seconds` | how long it has been in that state, `-` when closed |
+| `seconds` | seconds since its last event: for `done` and `blocked` how long it has been so, for `working` how long since its last tool call; `-` when closed |
 | `session` | its session id |
 | `title` | what the list shows |
 | `doing` | its last tool call, prompt or question |

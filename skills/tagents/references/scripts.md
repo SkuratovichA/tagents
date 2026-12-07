@@ -164,7 +164,7 @@ stays worth reacting to.
                           address), eight fields separated by one tab:
                           address, role, parent, state (the record's word, or
                           closed for a chat no pane runs), seconds since the
-                          state changed (- when closed), session id, title,
+                          chat's last event (- when closed), session id, title,
                           doing. A worker gets the header alone. Exits 0, 1 for
                           a pane that is no chat of a project, 3 outside tmux
   tagents --profile-for DIR [SESSION]

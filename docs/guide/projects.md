@@ -70,7 +70,7 @@ shop-sal-123        lead    shop          working  42       7c1e…     SAL-123 
 shop-sal-123-tests  worker  shop-sal-123  done     190      91ab…     tests for the report
 ```
 
-`state` is the word of the chat's record (`working`, `done`, `blocked`, `new`) and `closed` for a chat that has a tree file and no pane. `seconds` is the time since the record last changed, and `-` for a closed chat. `session` is the whole session id and `doing` is the record's detail. A worker gets the header alone. It exits 0, 1 for a pane that is no chat of a project and 3 outside tmux.
+`state` is the word of the chat's record (`working`, `done`, `blocked`, `new`) and `closed` for a chat that has a tree file and no pane. `seconds` is the time since the chat's last event: for `done` and `blocked` how long it has been so, for `working` how long since its last tool call; it is `-` for a closed chat. `session` is the whole session id and `doing` is the record's detail. A worker gets the header alone. It exits 0, 1 for a pane that is no chat of a project and 3 outside tmux.
 
 When the account the project runs on has `crossSessionInbound` set to `hold` or `refuse` in its `settings.json`, a message from a new chat is held for an approval or refused, and its report does not arrive on its own. `tagents spawn` then prints one line on standard error that names the value and the file, and starts the chat all the same. The setting is the owner's, under "Messages from your other sessions" in `/config`.
 

@@ -5,7 +5,7 @@
 
 #### Scenario: The lines
 - **WHEN** the main chat of `shop` has a lead that is working, a worker under it that is done and a worker whose pane is gone
-- **THEN** each is one line; `state` is the record's word for a chat that runs and `closed` for the one with no pane, and `seconds` is whole seconds since the record changed, or `-` when closed
+- **THEN** each is one line; `state` is the record's word for a chat that runs and `closed` for the one with no pane, and `seconds` is whole seconds since the chat's last event, or `-` when closed
 - **AND** `session` is the whole session id and `doing` is the record's detail, spaces kept inside one field
 
 #### Scenario: Below the caller only
