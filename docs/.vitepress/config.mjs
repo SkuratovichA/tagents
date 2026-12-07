@@ -28,6 +28,7 @@ export default {
           { text: 'Notifications', link: '/guide/notifications' },
           { text: 'Resurrect', link: '/guide/resurrect' },
           { text: 'Closed sessions', link: '/guide/closed-sessions' },
+          { text: 'Projects', link: '/guide/projects' },
           { text: 'Accounts and configuration', link: '/guide/accounts' },
           { text: 'Cost', link: '/guide/cost' },
           { text: 'Notes workspace', link: '/guide/notes' },

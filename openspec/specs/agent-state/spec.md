@@ -25,7 +25,7 @@ The hook SHALL map each Claude Code event of the main agent to one of the states
 - **THEN** the state is `working` and the detail is the event name
 
 ### Requirement: Detail text of each event
-The detail of a record SHALL be: for `UserPromptSubmit` the prompt; for `PreToolUse` the tool name followed by its first argument, taken from the tool input's `command`, `file_path`, `pattern`, `path`, `url`, `description` or `prompt`, in that order; for `PostToolUse` the tool name followed by ` ✓`; for `SessionStart` `session <source>` (`session start` without a source); for `Notification` the message; for `Stop` empty.
+The detail of a record SHALL be: for `UserPromptSubmit` the prompt; for `PreToolUse` the tool name followed by its first argument, taken from the tool input's `command`, `file_path`, `pattern`, `path`, `url`, `description` or `prompt`, in that order; for `PostToolUse` the tool name, ` ✓` and, when the call had an argument, a space and the same argument; for `SessionStart` `session <source>`; for `Notification` the message; for `Stop` empty.
 
 #### Scenario: A prompt
 - **WHEN** a `UserPromptSubmit` payload with the prompt `hello there` arrives
@@ -36,8 +36,12 @@ The detail of a record SHALL be: for `UserPromptSubmit` the prompt; for `PreTool
 - **THEN** the detail is `Bash ls -la`
 
 #### Scenario: A tool call ends
-- **WHEN** a `PostToolUse` payload for the tool `Bash` arrives
-- **THEN** the detail is `Bash ✓`
+- **WHEN** the `PostToolUse` payload for the tool `Bash` with the command `ls -la` arrives
+- **THEN** the detail is `Bash ✓ ls -la`
+
+#### Scenario: A tool call with no argument ends
+- **WHEN** a `PostToolUse` payload for the tool `AskUserQuestion` arrives
+- **THEN** the detail is exactly `AskUserQuestion ✓`
 
 #### Scenario: A session opens
 - **WHEN** a `SessionStart` payload with the source `startup` arrives
@@ -487,3 +491,43 @@ A row that was `done`, or `working` on a finished call, on an `Agent` or `Task` 
 #### Scenario: A memory cut short
 - **WHEN** the remembered state is empty and a subagent sends an event
 - **THEN** the memory is dropped and the row stays `blocked`
+
+### Requirement: The tree file
+When `TA_ROLE` is set in the pane's environment and `tree/<session id>` does not exist, the hook SHALL write it atomically with the role, project, address and parent, tab-separated.
+
+#### Scenario: A first event of a main chat
+- **WHEN** an event arrives for a session whose pane has `TA_ROLE=main`
+- **THEN** `tree/<session id>` holds `main` and the project's name
+
+### Requirement: The tree file has a title
+The tree file SHALL carry five tab-separated fields: role, project, address, the address of the parent and the title taken from `TA_TITLE`, the last one empty when `TA_TITLE` is not set. A file of four fields written by an earlier version SHALL stay valid.
+
+#### Scenario: A worker's first event
+- **WHEN** an event arrives for a session whose pane has `TA_ROLE=worker`, `TA_PARENT=p-a` and `TA_TITLE=the title`
+- **THEN** `tree/<session id>` holds `worker`, the project, the address, `p-a` and `the title`
+
+#### Scenario: No title
+- **WHEN** `TA_TITLE` is not set
+- **THEN** the file still has five fields and the fifth is empty
+
+### Requirement: A path argument is short
+An argument that comes from `file_path` or `path` SHALL be stored relative to the payload's `cwd` when it lies under it, else with `~` for the home directory when it lies under that, else unchanged. A directory counts only as a whole path segment. A command, pattern, url, description or prompt SHALL NOT be changed.
+
+#### Scenario: A file under the working directory
+- **WHEN** a `PostToolUse` for `Read` of `/work/app/api.py` arrives with `cwd` `/work`
+- **THEN** the detail is `Read ✓ app/api.py`
+
+#### Scenario: A directory that is only a string prefix
+- **WHEN** a `Read` of `/a/bc/x` arrives with `cwd` `/a/b`
+- **THEN** the path is stored whole
+
+### Requirement: A finished call is told by the mark after its first word
+A detail SHALL count as a finished call when its first word is followed by ` ✓` and then by the end or a space. Text that only ends in ` ✓`, a command line or a prompt, SHALL NOT.
+
+#### Scenario: A finished call with an argument
+- **WHEN** a subagent's file holds `Read ✓ x`
+- **THEN** the subagent has no call in flight
+
+#### Scenario: A command that ends in a mark
+- **WHEN** a subagent's file holds `Bash echo ✓`
+- **THEN** the subagent has a call in flight

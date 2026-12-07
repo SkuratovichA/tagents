@@ -67,6 +67,7 @@ notes.send	reference
 resurrect.auto	true
 resurrect.every	300
 resurrect.notes	reopen
+projects.worker_model	sonnet
 dashboard.position	left
 dashboard.width	45
 dashboard.collapsed_width	24
@@ -538,6 +539,16 @@ printf '[usage]\nworkdays = true\n' >"$TMP/nodash.toml"
 ok       "No dashboard section: --check has nothing to say" "" "$(ck "$TMP/nodash.toml")"
 ok       "...and no dashboard.layout leaf exists" "" \
    "$(TA_CONFIG="$TMP/nodash.toml" bash "$TA" --config 2>/dev/null | grep '^dashboard\.')"
+
+# The model a worker is started on: a leaf of its own, and nothing when the file does not say.
+printf '[projects]\nworker_model = "haiku"\n' >"$TMP/wmodel.toml"
+ok       "projects.worker_model is read from a file" "haiku" \
+   "$(TA_CONFIG="$TMP/wmodel.toml" bash "$TA" --config 2>/dev/null | awk -F'\t' '$1 == "projects.worker_model" { print $2 }')"
+ok       "...and absent it is no leaf, so spawn asks for sonnet" "" \
+   "$(TA_CONFIG="$TMP/nodash.toml" bash "$TA" --config 2>/dev/null | grep '^projects\.')"
+ok       "...and the shipped example names sonnet" "sonnet" \
+   "$(TA_CONFIG="$EX" bash "$TA" --config 2>/dev/null | awk -F'\t' '$1 == "projects.worker_model" { print $2 }')"
+ok       "...and says nothing against it" "" "$(ck "$TMP/wmodel.toml")"
 
 # The docs page on accounts, "The file" section: every top-level key it lists is a section the file carries.
 readme_keys=$(awk '/^### The file/ {on=1; next} /^### / {on=0} on && /^\[\[?[a-z_]+[].]/ {sub(/^\[\[?/, ""); sub(/[].].*/, ""); print}' "$HERE/../docs/guide/accounts.md" | awk '!seen[$0]++')

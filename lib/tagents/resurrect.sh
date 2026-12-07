@@ -315,6 +315,7 @@ resurrect_restore() {  # [--dry-run] [--auto] [--from <file>|latest]
     [ -d "$dir" ] || { note="$note; $(tilde_of "$dir") is gone, resumed in ~"; dir=$HOME; }
     prof=$(resume_profile "$cfgd" "$hascfg" "$dir" "$sess")
     [ "$prof" = ask ] && { prof=""; note="$note; account not recorded, default login"; }
+    tree_env "$sid"
     cmd=$(agent_cmd "$prof" resume "$sid") || { echo "! $at_w: no profile \"$prof\" — skipped"; k=$((k + 1)); continue; }
     # --resume brings back the permission mode but not a model picked with
     # --model or /model; the status line recorded that one. Effort only exists

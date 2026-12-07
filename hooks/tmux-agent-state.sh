@@ -113,7 +113,7 @@ dir=${TA_STATE_DIR:-$HOME/.claude/agent-state}
 # shift every remaining value one slot to the left.
 us=$(printf '\037')
 
-line=$(jq -r --arg us "$us" '
+line=$(jq -r --arg us "$us" --arg home "${HOME:-}" '
   def clip: if (length > 90) then (.[0:89] + "…") else . end;
   def one:  tostring | gsub("[\\r\\n\\t]+"; " ") | gsub($us; " ")
             | gsub("^ +| +$"; "") | clip;
@@ -124,8 +124,21 @@ line=$(jq -r --arg us "$us" '
   def fld:  (. // "") | tostring | gsub("[\\r\\n\\t]"; " ") | gsub($us; " ")
             | gsub("^ +| +$"; "");
   def txt:  fld | gsub(" +"; " ") | clipt;
-  def arg:  (.tool_input // {})
-            | (.command // .file_path // .pattern // .path // .url
+  # A path argument is short: relative to the session cwd when it lies under it,
+  # else with ~ for the home directory (the home itself is ~), else as it is. A
+  # string that is only a prefix of the path ("/a/b" of "/a/bc/x") is not a
+  # directory above it, a cwd ending in a slash is the directory without it, and
+  # a cwd of / is above everything and so shortens nothing. The home rule is the
+  # tilde of list.sh, closed.sh, timeline.sh, core.sh and tusage, pinned to this
+  # one by section 28 of tests/tusage.sh.
+  def sp($cwd): ($cwd | if length > 1 and endswith("/") then .[:-1] else . end) as $c
+                | if type != "string" then .
+                  elif $c != "" and $c != "/" and startswith($c + "/") then .[($c | length) + 1:]
+                  elif $home != "" and (. == $home or startswith($home + "/")) then "~" + .[($home | length):]
+                  else . end;
+  def arg:  (.cwd // "") as $cwd
+            | (.tool_input // {})
+            | (.command // (.file_path | sp($cwd)) // .pattern // (.path | sp($cwd)) // .url
                // .description // .prompt // "") | tostring;
   # A Notification is not automatically something to act on. Claude Code sends
   # one when it wants a decision ("Claude needs your permission to use Bash"),
@@ -145,7 +158,8 @@ line=$(jq -r --arg us "$us" '
      elif $e == "UserPromptSubmit" then ["working", ($h.prompt // "")]
      elif $e == "PreToolUse"       then ["working", (($h.tool_name // "tool")
                                                      + (($h | arg) | if . == "" then "" else " " + . end))]
-     elif $e == "PostToolUse"      then ["working", (($h.tool_name // "tool") + " ✓")]
+     elif $e == "PostToolUse"      then ["working", (($h.tool_name // "tool") + " ✓"
+                                                     + (($h | arg) | if . == "" then "" else " " + . end))]
      elif $e == "SessionStart"     then ["new",     ("session " + ($h.source // "start"))]
      elif $e == "SessionEnd"       then ["gone",    ""]
      elif $e == "SubagentStop"     then ["subdone", ""]
@@ -564,11 +578,14 @@ ring_agent() {  # <state>
   fi
 }
 
-# A call is FINISHED when the detail is exactly "<Tool> ✓", which is what a
-# PostToolUse writes. Text that merely ends in " ✓" (a command line, a prompt) is not.
+# A call is FINISHED when the mark follows the first word: "<Tool> ✓" or
+# "<Tool> ✓ <argument>", which is what a PostToolUse writes. Text that merely
+# ends in " ✓" (a command line, a prompt) is not.
 is_fin() {  # <detail>
-  case "$1" in
-    *' ✓') case "${1%' ✓'}" in ''|*' '*) return 1 ;; esac; return 0 ;;
+  fw=${1%% *}
+  [ -n "$fw" ] || return 1
+  case "${1#"$fw"}" in
+    ' ✓'|' ✓ '*) return 0 ;;
   esac
   return 1
 }
@@ -732,7 +749,7 @@ esac
 # the last of them goes on. A second notification while a memory exists keeps the
 # state and detail it holds and adds the subagents in flight now.
 #   No call of the main conversation waits when the record was "done", or was
-#   "working" with a finished call ("<Tool> ✓"), a detail that is "Agent" or "Task" or
+#   "working" with a finished call ("<Tool> ✓" or "<Tool> ✓ <argument>"), a detail that is "Agent" or "Task" or
 #   starts with "Agent " or "Task " (the detail has no argument when the call has none; a subagent is a call the owner is not asked about), or an empty
 #   sidecar of the turn's calls (the detail is then the prompt).
 #   A subagent has a call in flight when its sub/ file is younger than SUB_TTL and
@@ -831,6 +848,14 @@ elif printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
      "$now" "$state" "$sid" "$cwd" "$transcript" "${detail:-}" \
      "${CLAUDE_CONFIG_DIR:-}" >"$tmpf" 2>/dev/null; then
   mv -f "$tmpf" "$dir/$key.tsv" 2>/dev/null || rm -f "$tmpf"
+  # A CHAT THAT tagents STARTED WITH A PLACE IN A PROJECT says so in its environment (TA_ROLE, TA_PROJECT, TA_ADDR, TA_PARENT, TA_TITLE), and the first event of each session id files it as $dir/tree/<sid>: role, project, address, parent's address, title, one line. The process outlives /clear, which changes the session id, so the next id gets its own file and nothing is moved; the file stays when the chat is closed, which is what a resume reads. Only here, on the pane branch: a child or a headless `claude -p` inherits these variables from the chat that ran it and is not that chat. The pane record above keeps its seven fields.
+  if [ -n "${TA_ROLE:-}" ] && [ -n "$sid" ] && [ ! -e "$dir/tree/$sid" ]; then
+    case $sid in */*) ;; *)
+      mkdir -p "$dir/tree" 2>/dev/null &&
+        printf '%s\t%s\t%s\t%s\t%s\n' "$TA_ROLE" "${TA_PROJECT:-}" "${TA_ADDR:-}" "${TA_PARENT:-}" "${TA_TITLE:-}" >"$dir/tree/.$sid.$$" 2>/dev/null &&
+        { mv -f "$dir/tree/.$sid.$$" "$dir/tree/$sid" 2>/dev/null || rm -f "$dir/tree/.$sid.$$"; } ;;
+    esac
+  fi
 fi
 
 # Nothing to mirror the state onto without a pane; the dashboard reads the file,

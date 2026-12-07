@@ -312,7 +312,7 @@ The model column SHALL show the model the session is set to now, as reported by 
 - **THEN** the column reads `haiku4.5`
 
 ### Requirement: Columns can be hidden with ctrl-w
-`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing.
+`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing; hiding `detail` gives its room to the name.
 
 #### Scenario: Toggle twice
 - **WHEN** the user presses `enter` on `cost` in the picker twice
@@ -525,3 +525,61 @@ Every list the dashboard loads itself (its first load, the refresher's reload an
 #### Scenario: A list run by hand
 - **WHEN** a person runs `tagents --list`
 - **THEN** `.rows.kept` is not written or changed
+
+### Requirement: A project's group
+A group whose session belongs to a project SHALL be headed by the project's name, its main chat SHALL be the first row, marked `◆`, in tree and in flat order, and `enter` on the header SHALL open the main chat. A project whose session is gone SHALL keep one dim header with the key `p:<name>`: `enter` starts the main chat again, the kill key forgets the project. Plain sessions are drawn as before.
+
+#### Scenario: The main chat is first
+- **WHEN** a project has two chats and the main chat is the older
+- **THEN** its row comes first in either order
+
+#### Scenario: The session is gone
+- **WHEN** the session of project `shop` is gone
+- **THEN** one dim header `shop` is listed and no other row of it
+
+### Requirement: The tree of a project
+A chat whose parent address is the address of a running row of the same group SHALL be drawn under that row, with the indentation and branch glyphs of a headless child: a lead under main and a worker under its lead. A lead SHALL carry `◇` where main carries `◆`. A chat whose parent is not running SHALL move up one level: a worker goes under main, and a lead is a plain row of its group, still with its mark. A headless child SHALL stay under the chat it belongs to, wherever that chat is drawn.
+
+#### Scenario: Main, a lead and its worker
+- **WHEN** the three run in one project
+- **THEN** the list has three rows in that order, `◆`, `◇` and none, each one level in from the one above, in either order of the list
+
+#### Scenario: The lead is gone
+- **WHEN** the pane of the lead is gone and main runs
+- **THEN** the worker is drawn under main
+
+#### Scenario: Main is gone too
+- **WHEN** the pane of main is gone and a lead of another branch runs
+- **THEN** that lead is a plain row of its group with `◇`
+
+### Requirement: A chat of a project is named by its title
+The name of a row of a chat with a title SHALL be the label the person typed when there is one, else the title, else what the row was named before.
+
+#### Scenario: A typed label
+- **WHEN** the person gave the lead a label
+- **THEN** the row shows the label and not the title
+
+### Requirement: The list reads the tree files of chats that run
+The list SHALL open the tree file of a chat only when its pane has a record and the pane is live, and SHALL print nothing for a file it cannot read.
+
+#### Scenario: Files of chats that are gone
+- **WHEN** a directory holds 200 tree files that cannot be read and no running chat names them
+- **THEN** the list is the same, starts the same number of programs and prints no error
+
+### Requirement: An MCP tool is drawn under its own name
+When the first word of a row's detail is `mcp__<server>__<tool>`, the list SHALL draw `<tool>` in its place and keep the rest of the detail; the record keeps the full name. A first word that only starts with `mcp__` and has no server and tool part SHALL be drawn as stored.
+
+#### Scenario: A finished MCP call
+- **WHEN** a row's detail is `mcp__plugin_tagents_knowledge__knowledge_search ✓`
+- **THEN** the row says `knowledge_search ✓`
+
+#### Scenario: Not a tool name
+- **WHEN** a row's detail is `mcp__broken ✓`
+- **THEN** the row says `mcp__broken ✓`
+
+### Requirement: The detail can be hidden
+`detail` SHALL be a column of the `ctrl-w` dialog, last in it and shown by default. Hidden, it hides the whole cell: the tool or prompt text, the subagent prefix, the directory prefix and the hint of a closed row. The other columns SHALL be let in as if it needed nothing, and the name SHALL take the room, a nested row paying its extra tee out of its name.
+
+#### Scenario: A hidden detail
+- **WHEN** the user hides `detail`
+- **THEN** no row shows what its chat is doing, and a long name is spelled out where the detail had cut it
