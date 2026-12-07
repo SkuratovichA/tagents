@@ -867,7 +867,7 @@ t "u. a finished call keeps its argument, and a path in it is short"
 # PostToolUse stores "<Tool> ✓ <arg>" with the argument PreToolUse shows, and exactly "<Tool> ✓" when there is none. A path under cwd is relative to it, else under HOME it starts with ~.
 post_detail() {  # <tool> <tool_input json> [cwd] [HOME]
   fresh "$S"
-  run_hook "$HOOK" "$S" "$(payload PostToolUse "$(jq -nc --arg t "$1" --argjson i "$2" --arg c "${3:-/work}" '{tool_name:$t,tool_input:$i,cwd:$c}')")" HOME="${4:-/home/u}"
+  run_hook "$HOOK" "$S" "$(payload PostToolUse "$(jq -nc --arg t "$1" --argjson i "$2" --arg c "${3:-/work}" '{tool_name:$t,tool_input:$i,cwd:$c}')")" HOME="${4-/home/u}"
   rec_detail
 }
 ok "A1 a Read under cwd keeps its file, relative" "Read ✓ app/reports/api.py" "$(post_detail Read '{"file_path":"/work/app/reports/api.py"}')"
@@ -891,6 +891,17 @@ d=$(post_detail Bash "$(jq -nc --arg c "$long" '{command:$c}')")
 ok "A5 a 200-character argument gives at most 90 characters" 1 "$([ "$(printf '%s' "$d" | jq -Rr 'length')" -le 90 ] && echo 1 || echo 0)"
 ok "A5 ...that still start with the tool and the mark" "Bash ✓ x" "$(printf '%s' "$d" | cut -c1-8)"
 
+ok "F2 the home directory itself is ~, as everywhere else" "Read ✓ ~" "$(post_detail Read '{"file_path":"/home/u"}')"
+ok "F2 a cwd that ends in a slash is the same directory" "Read ✓ x.md" "$(post_detail Read '{"file_path":"/work/x.md"}' /work/)"
+ok "F2 a cwd of / shortens nothing against the cwd" "Read ✓ /etc/hosts" "$(post_detail Read '{"file_path":"/etc/hosts"}' /)"
+ok "F2 ...and a path under HOME still gets its ~" "Read ✓ ~/n.md" "$(post_detail Read '{"file_path":"/home/u/n.md"}' /)"
+ok "F2 with no HOME nothing is shortened" "Read ✓ /home/u/n.md" "$(post_detail Read '{"file_path":"/home/u/n.md"}' /work '')"
+elong=$(printf 'é%.0s' $(seq 1 200))
+d=$(post_detail Bash "$(jq -nc --arg c "$elong" '{command:$c}')")
+ok "F3 a 200-character argument of é gives at most 90 characters" 1 "$([ "$(printf '%s' "$d" | jq -Rr 'length')" -le 90 ] && echo 1 || echo 0)"
+starts=0; case "$d" in 'Bash ✓ éé'*) starts=1 ;; esac
+ok "...that start with the tool, the mark and the argument" 1 "$starts"
+
 t "u2. is_fin follows the new form"
 done_turn
 agpre a1
@@ -913,6 +924,11 @@ done_turn
 mkdir -p "$S/sub"; printf '%s\tRead ✓ a b\n' "$(date +%s)" >"$S/sub/7.a9"
 ask
 ok "A6 ...and Read ✓ a b is a finished one" 0 "$(perm_has)"
+
+done_turn
+ev PreToolUse '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"echo ✓"},"tool_use_id":"t-e1"}'
+ask
+ok "F3 a PreToolUse of Bash echo ✓ is a call in flight" " a1 " "$(sed -n 3p "$P")"
 
 t "u3. a late PostToolUse with an argument still does not overwrite a newer state"
 fresh "$S"

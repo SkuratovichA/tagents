@@ -125,12 +125,17 @@ line=$(jq -r --arg us "$us" --arg home "${HOME:-}" '
             | gsub("^ +| +$"; "");
   def txt:  fld | gsub(" +"; " ") | clipt;
   # A path argument is short: relative to the session cwd when it lies under it,
-  # else with ~ for the home directory, else as it is. A string that is only a
-  # prefix of the path ("/a/b" of "/a/bc/x") is not a directory above it.
-  def sp($cwd): if type != "string" then .
-                elif $cwd != "" and startswith($cwd + "/") then .[($cwd | length) + 1:]
-                elif $home != "" and startswith($home + "/") then "~" + .[($home | length):]
-                else . end;
+  # else with ~ for the home directory (the home itself is ~), else as it is. A
+  # string that is only a prefix of the path ("/a/b" of "/a/bc/x") is not a
+  # directory above it, a cwd ending in a slash is the directory without it, and
+  # a cwd of / is above everything and so shortens nothing. The home rule is the
+  # tilde of list.sh, closed.sh, timeline.sh, core.sh and tusage, pinned to this
+  # one by section 28 of tests/tusage.sh.
+  def sp($cwd): ($cwd | if length > 1 and endswith("/") then .[:-1] else . end) as $c
+                | if type != "string" then .
+                  elif $c != "" and $c != "/" and startswith($c + "/") then .[($c | length) + 1:]
+                  elif $home != "" and (. == $home or startswith($home + "/")) then "~" + .[($home | length):]
+                  else . end;
   def arg:  (.cwd // "") as $cwd
             | (.tool_input // {})
             | (.command // (.file_path | sp($cwd)) // .pattern // (.path | sp($cwd)) // .url
