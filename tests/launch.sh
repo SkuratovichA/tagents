@@ -1160,5 +1160,140 @@ ok "S10 ...the lead above it was still closed, and said so" "closed${TAB}app-l10
 ok "S10 ...and the pane that did not end is still there, the lead's is gone" "yes no" "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$W10" && echo yes || echo no) $(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$L10" && echo yes || echo no)"
 tm kill-pane -t "$W10" 2>/dev/null
 
+# ---------------------------------------------------------------------------
+t "T1-T8. tagents tree: the chats below the caller"
+# ---------------------------------------------------------------------------
+# <sid> <state> <detail> <age in seconds> <role> <address> <parent> <title>: a window running the stub, its record and its tree file, the pane in MK_PANE
+mkchat() {
+  MK_PANE=$(tm new-window -d -t tatest-proj: -P -F '#{pane_id}' -c "$PERS" "$BIN/claude" 2>/dev/null)
+  printf '%s\t%s\t%s\t%s\t\t%s\t%s\n' "$(( $(date +%s) - $4 ))" "$2" "$1" "$PERS" "$3" "$HOME/.claude-personal" >"$STATE/${MK_PANE#%}.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$5" "${MK_PROJECT:-shop}" "$6" "$7" "$8" >"$STATE/tree/$1"
+}
+tree_as() { local p=$1; shift; TMUX_PANE=$p run tree "$@"; }
+mkchat sid-shop-main working 'Bash ls' 5 main shop '' ''; TSM=$MK_PANE
+mkchat sid-shop-lead working 'Bash ls' 42 lead shop-sal-123 shop 'SAL-123 report editing'; TSL=$MK_PANE
+mkchat sid-shop-lw done 'Bash ✓' 190 worker shop-sal-123-tests shop-sal-123 'tests for the report'; TSW=$MK_PANE
+mkchat sid-shop-docs done 'Bash ✓' 7 worker shop-docs shop 'docs'; TSD=$MK_PANE
+sleep 1
+tout=$(tree_as "$TSM" 2>"$OUT/t1.err"); trc=$?
+ok "T1 exit 0" 0 "$trc"
+ok "T1 the header, then each parent before its child" "address${TAB}role${TAB}parent${TAB}title
+shop-docs${TAB}worker${TAB}shop${TAB}docs
+shop-sal-123${TAB}lead${TAB}shop${TAB}SAL-123 report editing
+shop-sal-123-tests${TAB}worker${TAB}shop-sal-123${TAB}tests for the report" "$(printf '%s\n' "$tout" | awk -F"$TAB" -v OFS="$TAB" '{ print $1, $2, $3, $7 }')"
+ok "T1 the header names the eight columns" "address${TAB}role${TAB}parent${TAB}state${TAB}seconds${TAB}session${TAB}title${TAB}doing" "$(printf '%s\n' "$tout" | head -n 1)"
+lrow=$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-sal-123"')
+ok "T2 a running child's state and detail are its record's" "working Bash ls" "$(printf '%s' "$lrow" | awk -F"$TAB" '{ print $4, $8 }')"
+sec=$(printf '%s' "$lrow" | awk -F"$TAB" '{ print $5 }')
+case $sec in ''|*[!0-9]*) r="not a number: $sec" ;; *) r=$([ "$sec" -ge 42 ] && [ "$sec" -lt 120 ] && echo ok || echo "out of range: $sec") ;; esac
+ok "T2 ...and its seconds a whole number since the record's stamp" ok "$r"
+ok "T2 ...with the whole session id" sid-shop-lead "$(printf '%s' "$lrow" | awk -F"$TAB" '{ print $6 }')"
+printf 'worker\tshop\tshop-old\tshop\told one\n' >"$STATE/tree/sid-old"
+tout=$(tree_as "$TSM" 2>/dev/null)
+ok "T3 a chat with a tree file and no pane is closed, with - for seconds, its session and its title" "shop-old${TAB}worker${TAB}shop${TAB}closed${TAB}-${TAB}sid-old${TAB}old one${TAB}" "$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-old"')"
+ok "T3 ...and it sits among its siblings by address" "shop-docs shop-old shop-sal-123 shop-sal-123-tests" "$(printf '%s\n' "$tout" | sed 1d | cut -f1 | paste -sd' ' -)"
+ok "T4 from the lead's pane only its worker" "shop-sal-123-tests" "$(tree_as "$TSL" 2>/dev/null | sed 1d | cut -f1 | paste -sd' ' -)"
+wout=$(tree_as "$TSW" 2>/dev/null); wrc=$?
+ok "T4 from a worker's pane the header alone, exit 0" "address${TAB}role${TAB}parent${TAB}state${TAB}seconds${TAB}session${TAB}title${TAB}doing 0" "$wout $wrc"
+env -u TMUX_PANE TMUX="$SOCK,0,0" bash "$TA" tree >/dev/null 2>"$OUT/t5.err"; r5=$?
+ok "T5 outside tmux the exit code is 3" 3 "$r5"
+has "T5 ...and stderr names the verb" "tree" "$(cat "$OUT/t5.err")"
+NOCHAT=$(tm list-panes -t tatest-dash -F '#{pane_id}' | head -1)
+tree_as "$NOCHAT" >/dev/null 2>"$OUT/t5.err"; r5=$?
+ok "T5 from a pane that is no chat of a project the exit code is 1" 1 "$r5"
+has "T5 ...and stderr names the verb" "tree" "$(cat "$OUT/t5.err")"
+# one address in two tree files: the running one wins, else the newer file
+touch -t 202001010000 "$STATE/tree/sid-shop-docs"
+printf 'worker\tshop\tshop-docs\tshop\tdocs\n' >"$STATE/tree/sid-docs-cleared"
+printf 'worker\tshop\tshop-dup\tshop\tdup\n' >"$STATE/tree/sid-dup-z"; touch -t 202001010000 "$STATE/tree/sid-dup-z"
+printf 'worker\tshop\tshop-dup\tshop\tdup\n' >"$STATE/tree/sid-dup-a"; touch -t 202101010000 "$STATE/tree/sid-dup-a"
+tout=$(tree_as "$TSM" 2>/dev/null)
+ok "T6 two files of one address, one of them running: one line, the running one's" "sid-shop-docs" "$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-docs" { print $6 }')"
+ok "T6 ...and only one" 1 "$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-docs"' | wc -l | tr -d ' ')"
+ok "T6 two files, none running: the newer file's, once" "sid-dup-a 1" "$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-dup" { print $6 }') $(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-dup"' | wc -l | tr -d ' ')"
+ok "T7 every line has exactly eight fields" "" "$(printf '%s\n' "$tout" | awk -F"$TAB" 'NF != 8 { print NR ": " NF }')"
+ok "T7 ...a detail with spaces stays one field" "Bash ls" "$(printf '%s\n' "$tout" | awk -F"$TAB" '$1 == "shop-sal-123" { print $8 }')"
+touch "$ROOT/t8.mark"; sleep 1.1
+n8=$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')
+tree_as "$TSM" >/dev/null 2>&1; tree_as "$TSL" >/dev/null 2>&1
+sleep 0.5
+ok "T8 tree starts no claude" "$n8" "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
+# the dashboard's refresher keeps dot-files of its own in the state directory (.counts.*, .refresher.*)
+ok "T8 ...and writes no file under the state directory" "" "$(find "$STATE" -type f ! -name '.*' -newer "$ROOT/t8.mark" | head -n 3)"
+
+# T9: the programs a run of tree starts do not grow with the chats below the caller. The shims count every start on one line of one file, and are on the PATH of the measured runs only.
+SHT="$ROOT/shim-t9"; CNT9="$ROOT/cnt-t9"; mkdir -p "$SHT"
+for prog in awk sed grep cat ls date tmux ps cut tr sort paste head tail jq wc; do
+  real=$(command -v "$prog") || continue
+  printf '#!/bin/sh\necho x >>"%s"\nexec "%s" "$@"\n' "$CNT9" "$real" >"$SHT/$prog"; chmod +x "$SHT/$prog"
+done
+starts9() { : >"$CNT9"; PATH="$SHT:$PATH" tree_as "$1" >/dev/null 2>&1; wc -l <"$CNT9" | tr -d ' '; }
+MK_PROJECT=crowd mkchat sid-crowd-main working 'Bash ls' 5 main crowd '' ''; TCM=$MK_PANE
+MK_PROJECT=crowd mkchat sid-crowd-1 working 'Bash ls' 5 worker crowd-one crowd 'one'
+sleep 1
+one9=$(starts9 "$TCM")
+for i in 2 3 4; do MK_PROJECT=crowd mkchat sid-crowd-$i working 'Bash ls' 5 worker crowd-n$i crowd "n$i"; done
+sleep 1
+four9=$(starts9 "$TCM")
+ok "T9 four chats below the caller: the same number of programs as one" "$one9" "$four9"
+ok "T9 ...and the shims did count something" 1 "$([ "${one9:-0}" -ge 1 ] && echo 1 || echo 0)"
+# T10: chats that name each other as parent, and one that names itself, are listed by nobody and do not hang the walk
+printf 'worker\tshop\tcyc-a\tcyc-b\ta\n' >"$STATE/tree/sid-cyc-a"
+printf 'worker\tshop\tcyc-b\tcyc-a\tb\n' >"$STATE/tree/sid-cyc-b"
+printf 'worker\tshop\tcyc-self\tcyc-self\tself\n' >"$STATE/tree/sid-cyc-self"
+tout=$(tree_as "$TSM" 2>/dev/null); trc=$?
+ok "T10 a cycle of parents and a chat that is its own parent: tree returns 0 and lists none of them" "0 0" "$trc $(printf '%s\n' "$tout" | /usr/bin/grep -c '^cyc-')"
+
+# ---------------------------------------------------------------------------
+t "W1-W3, F1. spawn warns when the account would hold a child's report; the lead's brief names tree"
+# ---------------------------------------------------------------------------
+STATE3="$ROOT/state three"; mkdir -p "$STATE3/tree"
+awk -F"$TAB" -v OFS="$TAB" '$1 == "app" { $4 = "pt" } { print }' "$PJF" >"$STATE3/projects.tsv"
+printf '%s\tworking\tsid-app-main\t%s\t\t\t%s\n' "$(date +%s)" "$PJ" "$HOME/.claude-personal" >"$STATE3/${SPM#%}.tsv"
+printf 'main\tapp\tapp\t\t\n' >"$STATE3/tree/sid-app-main"
+PTSET="$ROOT/cfg-pt/settings.json"
+wspawn() {  # <title> -> exit code in $wrc, stderr in $OUT/w.err
+  clear_out
+  TA_STATE_DIR="$STATE3" spawn_as "$SPM" --role worker --title "$1" --brief "$SPSRC/worker.md" >"$OUT/w.out" 2>"$OUT/w.err"; wrc=$?
+  wf=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); wf=/dev/null; }
+  tm kill-pane -t "%$(basename "$wf" .out)" 2>/dev/null
+}
+printf '{"crossSessionInbound":"hold","other":1}\n' >"$PTSET"
+wspawn w-hold
+ok "W1 hold: exit 0, the chat starts" "0 yes" "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no)"
+ok "W1 ...and one line on stderr names the value and the file" "tagents: this account has crossSessionInbound set to \"hold\" in $PTSET: a message from the new chat is held for an approval and can expire, so its report will not arrive on its own" "$(cat "$OUT/w.err")"
+ok "W1 ...stdout is still the address line" 1 "$(wc -l <"$OUT/w.out" | tr -d ' ')"
+printf '{"crossSessionInbound":"refuse"}\n' >"$PTSET"
+wspawn w-refuse
+ok "W2 refuse: exit 0 and the chat starts" "0 yes" "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no)"
+ok "W2 ...the line names refuse and says refused" "tagents: this account has crossSessionInbound set to \"refuse\" in $PTSET: a message from the new chat is refused, so its report will not arrive on its own" "$(cat "$OUT/w.err")"
+printf '{"crossSessionInbound":"accept"}\n' >"$PTSET"
+wspawn w-accept
+ok "W3 accept: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+printf '{"other":1}\n' >"$PTSET"
+wspawn w-nokey
+ok "W3 no key: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+printf 'this is { not json\n' >"$PTSET"
+wspawn w-badjson
+ok "W3 not JSON: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+rm -f "$PTSET"
+wspawn w-nofile
+ok "W3 no file: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+# W4, W5: the account of a project with no profile, and of one whose config_dir is blank, is the default account: HOME/.claude
+HOMEX="$ROOT/home-x"; mkdir -p "$HOMEX/.claude"
+printf '{"crossSessionInbound":"hold"}\n' >"$HOMEX/.claude/settings.json"
+printf '\n[claude.profiles.blank]\nconfig_dir = ""\n' >>"$CFG"
+for case4 in "w4-default:" "w5-blank:blank"; do
+  tag=${case4%%:*}; pf=${case4#*:}
+  awk -F"$TAB" -v OFS="$TAB" -v pf="$pf" '$1 == "app" { $4 = pf } { print }' "$PJF" >"$STATE3/projects.tsv"
+  clear_out
+  HOME="$HOMEX" TA_STATE_DIR="$STATE3" spawn_as "$SPM" --role worker --title "$tag" --brief "$SPSRC/worker.md" >"$OUT/w.out" 2>"$OUT/w.err"; wrc=$?
+  wf=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); wf=/dev/null; }
+  tm kill-pane -t "%$(basename "$wf" .out)" 2>/dev/null
+  ok "${tag%%-*} the warning names HOME/.claude/settings.json (${tag#*-})" "0 yes tagents: this account has crossSessionInbound set to \"hold\" in $HOMEX/.claude/settings.json: a message from the new chat is held for an approval and can expire, so its report will not arrive on its own" "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+done
+has "F1 a lead's brief copy names tagents tree" '`tagents tree`' "$(cat "$BRIEFS/$LEADA.md")"
+hasnt "F1 ...a worker's does not" 'tagents tree' "$(cat "$BRIEFS/$WORKA.md")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

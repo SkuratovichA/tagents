@@ -51,11 +51,17 @@ tree_env() {  # <sid>
   return 0
 }
 
+# The directory of the Claude config the profile <prof> runs on: the profile's config_dir when it is set and not blank, else the default account's ~/.claude (agent_cmd clears CLAUDE_CONFIG_DIR for those, so the caller's value of it is no part of the answer).
+profile_config_root() {  # <profile>
+  local d
+  if [ -n "${1:-}" ] && d=$(cfg_get "claude.profiles.$1.config_dir") && [ -n "$d" ]; then cfg_expand_dir "$d"; return 0; fi
+  printf '%s' "$HOME/.claude"
+}
+
 # The newest session id of the main chat of <name> whose transcript is still on the login <prof> runs on; nothing when there is none.
 project_last_main() {  # <name> <profile>
   local name=$1 prof=${2:-} root f sid
-  root=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-  if [ -n "$prof" ] && root=$(cfg_get "claude.profiles.$prof.config_dir"); then root=$(cfg_expand_dir "$root"); fi
+  root=$(profile_config_root "$prof")
   [ -d "$STATE_DIR/tree" ] || return 0
   for f in $(ls -t "$STATE_DIR/tree" 2>/dev/null); do
     sid=$f
@@ -243,7 +249,7 @@ spawn_footer() {  # <parent> <role> <project> <address>
   printf 'You were started by `%s`, a Claude Code session on this machine, as a %s of the project `%s`. Your own address is `%s`.\n' "$parent" "$role" "$project" "$addr"
   printf '\nWhen you are done, when you have failed, or when you need a decision only `%s` can make, send it one message with the SendMessage tool (to: `%s`). The first line says the outcome on its own, then the evidence, then what is left. A question for the person at the keyboard is asked here, in this chat, and is not sent up.\n' "$parent" "$parent"
   [ "$role" = lead ] || return 0
-  printf '\nYou may start workers of your own with `tagents spawn --role worker --title <text> --brief <file>` and end one with `tagents close <address>`. After you start one, subscribe to its idle notice (SendMessage to its address with notify_when_idle set and no message) and end your turn; you are woken when it stops.\n'
+  printf '\nYou may start workers of your own with `tagents spawn --role worker --title <text> --brief <file>` and end one with `tagents close <address>`. After you start one, subscribe to its idle notice (SendMessage to its address with notify_when_idle set and no message) and end your turn; you are woken when it stops. `tagents tree` lists your workers and what each one is doing.\n'
 }
 
 # The chat whose shell this runs in, put in CH_ROLE, CH_PROJECT, CH_ADDR: the pane in $TMUX_PANE, its record's session id, that session's tree file. Status 3 with no pane to ask about, 1 for a pane that is no chat of a project.
@@ -254,33 +260,79 @@ chat_here() {
   sid=$(pane_sid "$TMUX_PANE")
   if tree_read "$sid"; then CH_ROLE=$TR_ROLE; CH_PROJECT=$TR_PROJECT; CH_ADDR=$TR_ADDR; fi
   [ -n "$CH_ADDR" ] && return 0
-  project_refuse "tagents: only a project's main chat or a lead can start a chat, and only a parent can close one — this pane is neither"
+  case $1 in
+    tree) project_refuse "tagents: tree runs in the shell of a chat of a project — this pane is none" ;;
+    *) project_refuse "tagents: only a project's main chat or a lead can start a chat, and only a parent can close one — this pane is neither" ;;
+  esac
   return 1
 }
 
-# Every chat the tree files know, one line each: address, parent's address, 1 when it runs (a live pane whose record names it) else 0, then the pane, its state and its role. The chats that do not run come first and the ones that do last, so a reader that keeps the last line of an address gets the running one.
+# Every chat the tree files know, one line each: address, parent's address, 1 when it runs (a live pane whose record names it) else 0, the pane, its state, its role, the session id, the title, the epoch second of the record's last write (the hook rewrites it on every event of the chat) and its detail (the last four of a chat that runs only, but the session id and title of every one). The chats that do not run come first, the older tree file before the newer, and the ones that do last, so a reader that keeps the last line of an address gets the running one, else the newest file.
 chat_table() {
-  local live f key sid st run="" runsid=" "
+  local live f key sid run="" runsid=" "
   live=$(live_set)
   while IFS= read -r f; do
     key=${f##*/}; key=${key%.tsv}
     case $key in s-*) continue ;; esac
     case $live in *" %$key "*) ;; *) continue ;; esac
-    sid=$(pane_sid "$key")
+    rec_read "$key" || continue
+    sid=$REC_SID
     tree_read "$sid" || continue
-    IFS="$TAB" read -r _ st _ <"$f" || true
     runsid="$runsid$sid "
-    run="$run$TR_ADDR$TAB$TR_PARENT${TAB}1$TAB%$key$TAB$st$TAB$TR_ROLE
+    run="$run$TR_ADDR$TAB$TR_PARENT${TAB}1$TAB%$key$TAB$REC_STATE$TAB$TR_ROLE$TAB$sid$TAB$TR_TITLE$TAB$REC_TIME$TAB$REC_DETAIL
 "
   done < <(state_files)
-  for f in "$STATE_DIR"/tree/*; do
-    [ -r "$f" ] || continue
-    sid=${f##*/}
+  for sid in $(ls -tr "$STATE_DIR/tree" 2>/dev/null); do
     case $runsid in *" $sid "*) continue ;; esac
     tree_read "$sid" || continue
-    [ -z "$TR_ADDR" ] || printf '%s\t%s\t0\t\t\t%s\n' "$TR_ADDR" "$TR_PARENT" "$TR_ROLE"
+    [ -z "$TR_ADDR" ] || printf '%s\t%s\t0\t\t\t%s\t%s\t%s\t\t\n' "$TR_ADDR" "$TR_PARENT" "$TR_ROLE" "$sid" "$TR_TITLE"
   done
   printf '%s' "$run"
+}
+
+# `tagents tree`, run from a chat's own shell: a header and one line for every chat below the caller, the caller left out, a parent before its children and siblings by address. Eight fields, tab-separated: address, role, parent, state (the record's word for a chat that runs, closed for one no pane runs), seconds since the chat's last event (- for a closed chat), the whole session id, the title and the detail (what it is doing). Exit 0, 1 for a pane that is no chat of a project, 3 outside tmux.
+project_tree() {
+  local rc now
+  [ $# -eq 0 ] || { echo "usage: tagents tree" >&2; return 1; }
+  chat_here tree; rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  now=$(date +%s)
+  printf 'address\trole\tparent\tstate\tseconds\tsession\ttitle\tdoing\n'
+  chat_table | ME=$CH_ADDR NOW=$now LC_ALL=C awk -F"$TAB" 'BEGIN { me = ENVIRON["ME"]; now = ENVIRON["NOW"] + 0 }
+    {
+      a = $1
+      if (!(a in role)) { n++; addr[n] = a }
+      par[a] = $2; run[a] = $3; st[a] = $5; role[a] = $6; sid[a] = $7; title[a] = $8; tm[a] = $9; det[a] = $10
+    }
+    function emit(x,   secs, state) {
+      state = (run[x] == 1) ? st[x] : "closed"
+      secs = "-"
+      if (run[x] == 1 && tm[x] ~ /^[0-9]+$/) { secs = now - tm[x]; if (secs < 0) secs = 0 }
+      print x "\t" role[x] "\t" par[x] "\t" state "\t" secs "\t" sid[x] "\t" title[x] "\t" det[x]
+    }
+    function walk(p,   i, j, k, cnt, kid, t) {
+      cnt = 0
+      for (i = 1; i <= n; i++) if (par[addr[i]] == p && addr[i] != me && addr[i] != p) kid[++cnt] = addr[i]
+      for (j = 2; j <= cnt; j++) { t = kid[j]; k = j - 1; while (k >= 1 && kid[k] > t) { kid[k + 1] = kid[k]; k-- } kid[k + 1] = t }
+      # Every address has one parent and the caller and the parent are skipped above, so a walk from the caller reaches an address once and ends.
+      for (j = 1; j <= cnt; j++) { emit(kid[j]); walk(kid[j]) }
+    }
+    END { walk(me) }'
+}
+
+# One line on standard error when the account <prof> runs on holds or refuses messages from other sessions, so a child's report would not arrive on its own. Silent for accept, no key, no file, a file that is not JSON and no jq; never fails.
+inbound_warn() {  # <profile>
+  local file v how
+  file=$(profile_config_root "${1:-}")/settings.json
+  [ -r "$file" ] && command -v jq >/dev/null 2>&1 || return 0
+  v=$(jq -r '.crossSessionInbound // empty | strings' "$file" 2>/dev/null) || return 0
+  case $v in
+    hold) how="held for an approval and can expire" ;;
+    refuse) how=refused ;;
+    *) return 0 ;;
+  esac
+  echo "tagents: this account has crossSessionInbound set to \"$v\" in $file: a message from the new chat is $how, so its report will not arrive on its own" >&2
+  return 0
 }
 
 # `tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>]`, run from a chat's own shell: a new chat in a new window of the project's session, which knows its role, project, parent, title and brief. Prints the address, the pane and where it is. Exit 0 done, 1 refused, 3 not in a chat's pane.
@@ -354,6 +406,7 @@ EOF
   project_launch "$project" "$dir" "$sess" "$prof" || { rm -f "$copy"; project_refuse "tagents: could not open a window in $sess"; return 1; }
   idx=$(tmux display -p -t "$PROJECT_PANE" '#{window_index}' 2>/dev/null)
   resurrect_soon
+  inbound_warn "$prof"
   printf '%s\t' "$addr"
   window_line "$PROJECT_PANE" "$sess" "$idx"
 }

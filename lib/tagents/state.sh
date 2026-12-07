@@ -79,6 +79,20 @@ pane_sid() {  # <pane key>
   printf '%s' "$sid"
 }
 
+# THE FIELDS OF A PANE'S RECORD THAT A TREE NEEDS, read into REC_TIME, REC_STATE, REC_SID and REC_DETAIL (all empty with status 1 when there is no readable record). Cut at its tabs by the shell alone: the transcript field is often empty, and IFS=TAB would collapse it and shift the detail. No program is started.
+rec_read() {  # <pane key>
+  local line rest v
+  REC_TIME=""; REC_STATE=""; REC_SID=""; REC_DETAIL=""
+  [ -r "$STATE_DIR/${1#%}.tsv" ] || return 1
+  IFS= read -r line <"$STATE_DIR/${1#%}.tsv" || true
+  rest=$line
+  for v in REC_TIME REC_STATE REC_SID _ _ REC_DETAIL; do
+    printf -v "$v" %s "${rest%%"$TAB"*}"
+    case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
+  done
+  return 0
+}
+
 # THE PLACE OF A CHAT IN ITS PROJECT, read from tree/<sid> into TR_ROLE, TR_PROJECT, TR_ADDR, TR_PARENT and TR_TITLE (all empty when there is no readable file, which is status 1). The line is cut at its tabs by the shell alone, so an empty field stays empty instead of collapsing as it does under IFS=TAB, and no program is started however many files are read. A four-field file leaves the title empty.
 tree_read() {  # <session id>
   local line rest v
