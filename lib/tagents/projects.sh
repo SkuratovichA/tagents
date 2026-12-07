@@ -51,11 +51,17 @@ tree_env() {  # <sid>
   return 0
 }
 
+# The directory of the Claude config the profile <prof> runs on: the profile's config_dir when it is set and not blank, else the default account's ~/.claude (agent_cmd clears CLAUDE_CONFIG_DIR for those, so the caller's value of it is no part of the answer).
+profile_config_root() {  # <profile>
+  local d
+  if [ -n "${1:-}" ] && d=$(cfg_get "claude.profiles.$1.config_dir") && [ -n "$d" ]; then cfg_expand_dir "$d"; return 0; fi
+  printf '%s' "$HOME/.claude"
+}
+
 # The newest session id of the main chat of <name> whose transcript is still on the login <prof> runs on; nothing when there is none.
 project_last_main() {  # <name> <profile>
   local name=$1 prof=${2:-} root f sid
-  root=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-  if [ -n "$prof" ] && root=$(cfg_get "claude.profiles.$prof.config_dir"); then root=$(cfg_expand_dir "$root"); fi
+  root=$(profile_config_root "$prof")
   [ -d "$STATE_DIR/tree" ] || return 0
   for f in $(ls -t "$STATE_DIR/tree" 2>/dev/null); do
     sid=$f
@@ -261,7 +267,7 @@ chat_here() {
   return 1
 }
 
-# Every chat the tree files know, one line each: address, parent's address, 1 when it runs (a live pane whose record names it) else 0, the pane, its state, its role, the session id, the title, the epoch second of the record's last change and its detail (the last four of a chat that runs only, but the session id and title of every one). The chats that do not run come first, the older tree file before the newer, and the ones that do last, so a reader that keeps the last line of an address gets the running one, else the newest file.
+# Every chat the tree files know, one line each: address, parent's address, 1 when it runs (a live pane whose record names it) else 0, the pane, its state, its role, the session id, the title, the epoch second of the record's last write (the hook rewrites it on every event of the chat) and its detail (the last four of a chat that runs only, but the session id and title of every one). The chats that do not run come first, the older tree file before the newer, and the ones that do last, so a reader that keeps the last line of an address gets the running one, else the newest file.
 chat_table() {
   local live f key sid run="" runsid=" "
   live=$(live_set)
@@ -284,7 +290,7 @@ chat_table() {
   printf '%s' "$run"
 }
 
-# `tagents tree`, run from a chat's own shell: a header and one line for every chat below the caller, the caller left out, a parent before its children and siblings by address. Eight fields, tab-separated: address, role, parent, state (the record's word for a chat that runs, closed for one no pane runs), seconds since the record last changed (- for a closed chat), the whole session id, the title and the detail (what it is doing). Exit 0, 1 for a pane that is no chat of a project, 3 outside tmux.
+# `tagents tree`, run from a chat's own shell: a header and one line for every chat below the caller, the caller left out, a parent before its children and siblings by address. Eight fields, tab-separated: address, role, parent, state (the record's word for a chat that runs, closed for one no pane runs), seconds since the chat's last event (- for a closed chat), the whole session id, the title and the detail (what it is doing). Exit 0, 1 for a pane that is no chat of a project, 3 outside tmux.
 project_tree() {
   local rc now
   [ $# -eq 0 ] || { echo "usage: tagents tree" >&2; return 1; }
@@ -304,20 +310,14 @@ project_tree() {
       if (run[x] == 1 && tm[x] ~ /^[0-9]+$/) { secs = now - tm[x]; if (secs < 0) secs = 0 }
       print x "\t" role[x] "\t" par[x] "\t" state "\t" secs "\t" sid[x] "\t" title[x] "\t" det[x]
     }
-    function walk(p, depth,   i, j, k, c, cnt, kid, t) {
+    function walk(p,   i, j, k, cnt, kid, t) {
       cnt = 0
       for (i = 1; i <= n; i++) if (par[addr[i]] == p && addr[i] != me && addr[i] != p) kid[++cnt] = addr[i]
       for (j = 2; j <= cnt; j++) { t = kid[j]; k = j - 1; while (k >= 1 && kid[k] > t) { kid[k + 1] = kid[k]; k-- } kid[k + 1] = t }
-      for (j = 1; j <= cnt; j++) { emit(kid[j]); if (depth < 12) walk(kid[j], depth + 1) }
+      # Every address has one parent and the caller and the parent are skipped above, so a walk from the caller reaches an address once and ends.
+      for (j = 1; j <= cnt; j++) { emit(kid[j]); walk(kid[j]) }
     }
-    END { walk(me, 0) }'
-}
-
-# The directory of the Claude config the profile <prof> runs on: the profile's config_dir, else the default account's ~/.claude (agent_cmd clears CLAUDE_CONFIG_DIR for it).
-profile_config_root() {  # <profile>
-  local d
-  if [ -n "${1:-}" ] && d=$(cfg_get "claude.profiles.$1.config_dir"); then cfg_expand_dir "$d"; return 0; fi
-  printf '%s' "$HOME/.claude"
+    END { walk(me) }'
 }
 
 # One line on standard error when the account <prof> runs on holds or refuses messages from other sessions, so a child's report would not arrive on its own. Silent for accept, no key, no file, a file that is not JSON and no jq; never fails.
