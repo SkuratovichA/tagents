@@ -449,3 +449,10 @@ A capture held off because the server is young SHALL print one line on standard 
 #### Scenario: Held off by the machine
 - **WHEN** the same capture is run by the status bar, after a launch or by tmux-resurrect's post-save-layout hook
 - **THEN** it prints nothing
+
+### Requirement: The main chat comes back as the main chat
+A restored chat SHALL start with the role, project and address of its `tree/<session id>` file, so a main chat is still the main chat afterwards.
+
+#### Scenario: The server dies
+- **WHEN** a resurrect restores a project's main chat
+- **THEN** its environment has `TA_ROLE=main`

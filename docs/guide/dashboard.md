@@ -30,6 +30,13 @@ Sessions are grouped by project. Each group has a header, and each session is a 
 | model | the model the session is set to now |
 | account | the full name of the login, when there is room for it |
 | pane | the tmux pane id (`%3`), or `headless` or `child` for a session with no pane of its own |
+| detail | what the chat is doing: its prompt, its question, or its last tool call with the file or the command. `Read` while the call runs, `Read ✓` after it, then the same argument: `Read ✓ app/reports/api.py`. A path is relative to the chat's directory, or starts with `~`. An MCP tool shows under its own name: `add_comment`, not `mcp__team-tasks__add_comment`. It can be hidden, see [Hiding columns](#hiding-columns) |
+
+```
+● 1:54  salon-reach   Read ✓ app/reports/api.py
+● 0:12  git           add_comment
+● 0:40  shop          Bash ✓ pnpm test --filter api
+```
 
 A group header carries the project's directory, a tally of its states (`⚠1 ✓1 ●1`) and, when cost is on, the project's `/5h` burn (`$31.4/5h`), an estimate. `⑂2` after a row is the number of subagents the session has running.
 
@@ -122,6 +129,10 @@ Closing a chat's pane or window is plain tmux: there are no seats and no placeho
 
 A layout saved by an earlier version can bring back idle shells titled `tagents-sidebar` where the list used to sit; `tagents --resurrect` closes those shells after the restore.
 
+## Projects
+
+`alt-n` (the `project` key) makes a tmux session a project: a name, a home directory and a main chat, marked `◆` and first in its group. [How projects work](./projects).
+
 ## Tags
 
 A session can carry up to 10 tags, short words such as a ticket key, the repository or a topic. Type one into the dashboard's search and the session's row is found, although the tag is not drawn on the row. A query in all lower case or all upper case finds a tag; a query that mixes the two, such as `Proj-123`, does not, because the search is case-sensitive as soon as the query has a capital letter and a mixed one matches neither copy of the tag. The preview shows them on a `tags:` line.
@@ -145,7 +156,9 @@ The dashboard is one way to find an agent. `prefix+w`, the status bar and `tmux 
 
 ## Hiding columns
 
-`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
+`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
+
+Hiding `detail` hides the whole cell: the tool or prompt text, the `⑂` subagent count, the directory in front of a nested row and the hint of a closed row. The other columns come in as if the detail needed nothing, and the name takes the room.
 
 Hiding `cost` takes **every** figure in dollars with it: the column, the `⑂` subagent share and the project header's `/5h` total. Money you are not currently spending against a limit is the distraction this exists for. The subagent *count* (`⑂2`) is not money and stays. Nothing is ever reordered: the freed width goes to the detail column, exactly as it does when the pane itself is narrow.
 

@@ -65,7 +65,7 @@ export const SAMPLE_PLUGIN = {
   mcpServers: { knowledge: { command: 'demo', args: ['mcp'] } },
 };
 
-export const SAMPLE_OKB_PLUGIN = { name: 'demo-okb', version: '1.0.0', description: 'a second demo plugin', mcpServers: { knowledge: { command: 'sh', args: ['${CLAUDE_PLUGIN_ROOT}/bin/okb-mcp'] } } };
+export const SAMPLE_OKB_PLUGIN = { name: 'demo-okb', version: '1.0.0', description: 'a second demo plugin', mcpServers: { knowledge: { command: 'sh', args: ['${CLAUDE_PLUGIN_ROOT}/scripts/okb-mcp'] } } };
 
 export function sampleDisk(): Disk {
   return {

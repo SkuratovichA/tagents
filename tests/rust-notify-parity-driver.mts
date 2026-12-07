@@ -29,7 +29,7 @@
 // Every wait is bounded, and one that runs out is recorded as a `timeout` line and the run goes on. Then the daemon is stopped with SIGTERM if it is still there, and the transcript is printed, so two daemons can be compared with `cmp` once the shell has replaced the timestamps and the pids:
 //
 //   stderr<TAB><a line of the daemon's stderr>      stdout<TAB><a line of its stdout>
-//   exit <code | signal>
+//   exit <code | signal | stopped>   `stopped` is the code a daemon of its kind ends with after a signal the driver sent it (node 0, the Rust daemon 143)
 //   second-stderr, second-stdout, second-exit       the same for the daemon of the other kind
 //   helper <n> args <JSON>, helper <n> stdin <bytes><TAB><text>      what the stub helper recorded, in order
 //   tmux <n> <the argument line of the call of the tmux shim>
@@ -218,6 +218,10 @@ interface Proc {
   readonly out: Lines;
   readonly closed: Promise<void>;
   status: string | undefined;
+  /** The exit a daemon of this kind ends with when a signal stops it: node's is 0, the Rust daemon's 143, so that launchd restarts it. */
+  readonly stopCode: string;
+  /** A signal was sent to the daemon while it was running. */
+  signalled: boolean;
 }
 
 const launched: ChildProcessByStdio<null, Readable, Readable>[] = [];
@@ -239,6 +243,8 @@ function launch(command: readonly string[], root: string): Proc {
     err,
     out,
     status: undefined,
+    stopCode: command[1] === 'notify' ? '143' : '0',
+    signalled: false,
     closed: new Promise<void>((resolve) => {
       child.on('close', (code, signal) => {
         proc.status = code !== null ? String(code) : (signal ?? 'killed');
@@ -251,6 +257,9 @@ function launch(command: readonly string[], root: string): Proc {
   if (child.pid !== undefined) fs.appendFileSync(path.join(root, 'daemon.pids'), `${child.pid}\n`);
   return proc;
 }
+
+/** How the daemon ended, as one word for a stop by a signal that both kinds share (`stopped`: the code of its own kind, after a signal sent to it), and as its own code or signal otherwise: a Rust daemon that exits 0 after a signal, or one that exits 143 with no signal sent, still differs from node's. */
+const exitWord = (proc: Proc): string => (proc.signalled && proc.status === proc.stopCode ? 'stopped' : (proc.status ?? 'killed'));
 
 const hasStarted = (proc: Proc): boolean => proc.err.all.some((line) => STARTED_LINE.test(line));
 
@@ -483,6 +492,7 @@ async function run(scriptFile: string, root: string, daemon: readonly string[], 
         break;
       case 'signal':
         if (main === undefined) throw new Error('signal before start');
+        main.signalled ||= main.status === undefined;
         main.child.kill(next.name);
         break;
       case 'quiet':
@@ -493,6 +503,7 @@ async function run(scriptFile: string, root: string, daemon: readonly string[], 
 
   // A script that did not stop the daemon leaves it to this: the stop every scenario ends with.
   if (main !== undefined && main.status === undefined) {
+    main.signalled = true;
     main.child.kill('SIGTERM');
     if (!(await leave(main))) timeouts.push('end: the daemon did not leave on SIGTERM');
   }
@@ -506,10 +517,10 @@ async function run(scriptFile: string, root: string, daemon: readonly string[], 
     });
   const out: string[] = [];
   if (main !== undefined) {
-    out.push(...lined('stderr', main.err, holder), ...lined('stdout', main.out), `exit ${main.status ?? 'killed'}`);
+    out.push(...lined('stderr', main.err, holder), ...lined('stdout', main.out), `exit ${exitWord(main)}`);
   }
   if (second !== undefined) {
-    out.push(...lined('second-stderr', second.err, holder), ...lined('second-stdout', second.out), `second-exit ${second.status ?? 'killed'}`);
+    out.push(...lined('second-stderr', second.err, holder), ...lined('second-stdout', second.out), `second-exit ${exitWord(second)}`);
   }
   out.push(...helperCalls(rec), ...tmuxCalls(rec));
   let names: string[];

@@ -96,6 +96,11 @@ every = 300
 # Each resumed chat gets the notes editor it had on screen back, unless resurrect.notes is off: reopen | off.
 notes = "reopen"
 
+# Projects: a tmux session with a main chat that starts chats of its own (`tagents spawn`).
+[projects]
+# The model a worker starts on when the chat that starts it names none (sonnet): an alias such as sonnet, haiku or opus.
+worker_model = "sonnet"
+
 # The cockpit: the tmux session `tagents` with the list in one pane and the viewport in the other. A change takes effect the next time the cockpit is built (after ctrl-q, or after the session is gone).
 [dashboard]
 # Which side the list is on: left | right.
@@ -125,6 +130,7 @@ closed = "ctrl-y"
 # tree = "ctrl-t"     # tree or flat
 # order = "ctrl-o"    # rows by your last message, or back in window order
 # collapse = "ctrl-f" # the list as a narrow column, or wide again (cockpit)
+# project = "alt-n"   # new project: a directory, a name and a main chat in a session of its own
 # preview = "ctrl-v"  # the preview in a window of its own
 # refresh = "ctrl-l"  # refresh now
 # columns = "ctrl-w"  # show or hide columns

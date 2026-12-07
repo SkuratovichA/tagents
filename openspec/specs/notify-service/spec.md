@@ -36,7 +36,7 @@ A lock whose process is dead, whose pid has been reused by another process (the 
 
 #### Scenario: stop on SIGTERM
 - **WHEN** the service receives SIGTERM
-- **THEN** it exits 0 with neither the lock nor the events stream left on
+- **THEN** it exits 143 with neither the lock nor the events stream left on
 
 #### Scenario: stop during a post
 - **WHEN** a stop arrives while a notice is being posted
@@ -47,7 +47,7 @@ A lock whose process is dead, whose pid has been reused by another process (the 
 - **THEN** the failure is logged, the lock is still released and the service still finishes
 
 ### Requirement: Exit codes of run
-`run` SHALL exit 0 when it deliberately does not run (another service holds the lock, backend `none`, an unsupported OS) and when a signal stops it. It SHALL exit 1 when it fails to start, which launchd retries at most every 5 minutes.
+`run` SHALL exit 0 when it deliberately does not run (another service holds the lock, backend `none`, an unsupported OS). It SHALL exit 143 when a signal stops it, so that launchd restarts a stop nobody asked for, and 1 when it fails to start; launchd retries both at most every 5 minutes.
 
 #### Scenario: backend none
 - **WHEN** the backend is `none`
@@ -56,6 +56,10 @@ A lock whose process is dead, whose pid has been reused by another process (the 
 #### Scenario: start fails
 - **WHEN** the service throws while starting
 - **THEN** `run` exits 1 and the lock is released
+
+#### Scenario: a signal during a failing start
+- **WHEN** a signal arrives while a start is failing
+- **THEN** `run` releases the lock, writes no `stopping` line and exits 143
 
 ### Requirement: Events are handled in order
 The service SHALL handle events one at a time in the order they arrive, so that a prompt that withdraws a notice never overtakes the post it withdraws.

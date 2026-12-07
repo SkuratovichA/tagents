@@ -368,7 +368,7 @@ fn end(daemon: Daemon<'_>, ending: Ending) -> ExitCode {
         ..
     } = daemon;
     let code = match ending {
-        Ending::Signal => ExitCode::SUCCESS,
+        Ending::Signal => ExitCode::from(STOPPED_BY_SIGNAL),
         Ending::WatchFailed(err) => {
             if said.first() {
                 log.line(&[&format!(
@@ -472,18 +472,21 @@ fn leave(why: &str, lock: &Lock, log: &dyn Log) -> ExitCode {
 /// The exit of a start that failed, which launchd retries.
 const FAILED: u8 = 1;
 
-/// What a failed start does, given `why` it failed. `close` closes the follower and the watches the start opened, and runs on every path. A stop that was requested wins, before or during the close: the lock is released, the exit is 0 and no line is written; otherwise the line is written first, because it states the intent of a close that can take long.
+/// The exit of a stop by SIGTERM, SIGINT or SIGHUP (128 + SIGTERM). It is not 0: the LaunchAgent's `KeepAlive { SuccessfulExit: false }` restarts a stop nobody asked for, such as a stray signal, and never restarts an exit 0, while `launchctl bootout` and `uninstall` unload the job and are not restarted whatever the code is. A deliberate exit (`leave`) stays 0.
+const STOPPED_BY_SIGNAL: u8 = 143;
+
+/// What a failed start does, given `why` it failed. `close` closes the follower and the watches the start opened, and runs on every path. A stop that was requested wins, before or during the close: the lock is released, the exit is `STOPPED_BY_SIGNAL` and no line is written; otherwise the line is written first, because it states the intent of a close that can take long.
 fn fail(why: &str, stop: &Stop, lock: &Lock, log: &dyn Log, close: impl FnOnce()) -> ExitCode {
     if stop.is_stopped() {
         close();
         lock.release(log);
-        return ExitCode::SUCCESS;
+        return ExitCode::from(STOPPED_BY_SIGNAL);
     }
     log.line(&["could not start:", why]);
     close();
     lock.release(log);
     if stop.is_stopped() {
-        return ExitCode::SUCCESS;
+        return ExitCode::from(STOPPED_BY_SIGNAL);
     }
     ExitCode::from(FAILED)
 }

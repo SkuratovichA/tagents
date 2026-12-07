@@ -32,7 +32,7 @@ export const OKB: PluginDef = {
   manifest: 'plugins/okb/.claude-plugin/plugin.json',
   skillsDir: 'plugins/okb/skills',
   referencesDir: 'plugins/okb/skills/okb/references',
-  shipped: ['plugins/okb/bin/okb-mcp'],
+  shipped: ['plugins/okb/scripts/okb-mcp'],
   programs: [OKB_PROGRAM],
   servers: [KNOWLEDGE_SERVER_NAME],
   slice: (contract) => ({ cli: pick(contract['cli'], [OKB_PROGRAM]), mcp: pick(contract['mcp'], [KNOWLEDGE_SERVER_NAME]) }),

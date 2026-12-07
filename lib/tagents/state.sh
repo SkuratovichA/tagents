@@ -79,6 +79,34 @@ pane_sid() {  # <pane key>
   printf '%s' "$sid"
 }
 
+# THE FIELDS OF A PANE'S RECORD THAT A TREE NEEDS, read into REC_TIME, REC_STATE, REC_SID and REC_DETAIL (all empty with status 1 when there is no readable record). Cut at its tabs by the shell alone: the transcript field is often empty, and IFS=TAB would collapse it and shift the detail. No program is started.
+rec_read() {  # <pane key>
+  local line rest v
+  REC_TIME=""; REC_STATE=""; REC_SID=""; REC_DETAIL=""
+  [ -r "$STATE_DIR/${1#%}.tsv" ] || return 1
+  IFS= read -r line <"$STATE_DIR/${1#%}.tsv" || true
+  rest=$line
+  for v in REC_TIME REC_STATE REC_SID _ _ REC_DETAIL; do
+    printf -v "$v" %s "${rest%%"$TAB"*}"
+    case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
+  done
+  return 0
+}
+
+# THE PLACE OF A CHAT IN ITS PROJECT, read from tree/<sid> into TR_ROLE, TR_PROJECT, TR_ADDR, TR_PARENT and TR_TITLE (all empty when there is no readable file, which is status 1). The line is cut at its tabs by the shell alone, so an empty field stays empty instead of collapsing as it does under IFS=TAB, and no program is started however many files are read. A four-field file leaves the title empty.
+tree_read() {  # <session id>
+  local line rest v
+  TR_ROLE=""; TR_PROJECT=""; TR_ADDR=""; TR_PARENT=""; TR_TITLE=""
+  [ -n "${1:-}" ] && [ -r "$STATE_DIR/tree/$1" ] || return 1
+  IFS= read -r line <"$STATE_DIR/tree/$1" || true
+  rest=$line
+  for v in TR_ROLE TR_PROJECT TR_ADDR TR_PARENT TR_TITLE; do
+    printf -v "$v" %s "${rest%%"$TAB"*}"
+    case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
+  done
+  return 0
+}
+
 # Running right now, by session id: resuming re-registers a conversation under
 # a new pane and the old record lingers, so the id is what settles whether a
 # conversation is already up — never the pane.
@@ -347,16 +375,38 @@ collect() {
       { if (a[5] == 1) next; t = a[7]; for (i = 8; i <= n; i++) t = t "|@|" a[i]; print a[1], a[2], a[3], a[4], (vwin != "" ? (a[2] == vwin) : a[6]), t }'
   # G and not S: the S records are the state files.
   # The fourth field is the directory saved for the session (session-dirs.tsv), read by the awk that is here anyway.
+  # The fifth field is the project the session is the home of (projects.tsv, a line of four fields only), and a Q line follows for every project whose session is not among them: one dim header with nothing under it. The dashboard's own session counts as present, so it is never a project's header either.
   tmux list-sessions -F "G|@|#{session_name}|@|#{session_path}|@|#{?#{@tagents_cockpit},1,0}" 2>/dev/null |
-    LC_ALL=C awk -v OFS="$TAB" -v sd="$SESSION_DIRS" '
-      BEGIN { while ((getline l < sd) > 0) if (split(l, b, "\t") >= 2) saved[b[1]] = b[2] }
-      { n = split($0, a, "\\|@\\|"); if (a[4] != 1) print a[1], a[2], a[3], saved[a[2]] }'
-  live_panes | sed "s/^/L${TAB}/"
+    LC_ALL=C awk -v OFS="$TAB" -v sd="$SESSION_DIRS" -v pj="$PROJECTS" '
+      BEGIN {
+        while ((getline l < sd) > 0) if (split(l, b, "\t") >= 2) saved[b[1]] = b[2]
+        while ((getline l < pj) > 0) if (split(l, c, "\t") == 4 && c[1] != "") { np++; pn[np] = c[1]; ph[np] = c[2]; ps[np] = c[3]; pof[c[3]] = c[1] }
+      }
+      { n = split($0, a, "\\|@\\|"); here[a[2]] = 1; if (a[4] != 1) print a[1], a[2], a[3], saved[a[2]], pof[a[2]] }
+      END { for (i = 1; i <= np; i++) if (!(ps[i] in here)) print "Q", pn[i], ph[i] }'
+  # The live panes once: the L lines here, and the pane test of the Y lines below. The walk behind them is a process listing and an awk, so it is not asked twice.
+  local lv lvs lp
+  lv=$(live_panes)
+  lvs=" ${lv//$'\n'/ } "
+  if [ -n "$lv" ]; then
+    while IFS= read -r lp; do printf 'L\t%s\n' "$lp"; done <<LIVE
+$lv
+LIVE
+  fi
   dir_roots
   [ -e "$LABELS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "N", $1, $2 }' "$LABELS"
   [ -e "$TAGS" ] && LC_ALL=C awk -F"$TAB" -v OFS="$TAB" '{ print "K", $1, $2 }' "$TAGS"
 
-  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz
+  local f key ts st sid cwd tr det cfgd hascfg orig hlbl hpar hpsid hl pid ttl th tz tsid
+  # THE PLACE OF A CHAT IN ITS PROJECT, one line per chat that runs and has a file in tree/ (written by the hook, named by the session id): session id, role, project, address, the parent's address and the title. A chat runs when its pane has a record and the pane is live, so a directory of tree files of chats that are gone is never opened. Read with the shell alone, so it starts no program however many there are.
+  for f in "$STATE_DIR"/*.tsv; do
+    [ -e "$f" ] || continue
+    key=${f##*/}; key=${key%.tsv}
+    case $lvs in *" %$key "*) ;; *) continue ;; esac
+    IFS="$TAB" read -r _ _ tsid _ <"$f" || true
+    tree_read "$tsid" || continue
+    printf 'Y\t%s\t%s\t%s\t%s\t%s\t%s\n' "$tsid" "$TR_ROLE" "$TR_PROJECT" "$TR_ADDR" "$TR_PARENT" "$TR_TITLE"
+  done
   # ONE AWK FOR ALL THE STATE FILES, and for the origin cache beside them: a
   # process per record — two, with the cache lookup — is what a repaint used to
   # cost per session, thrice a second, and the endpoint security agent inspects
