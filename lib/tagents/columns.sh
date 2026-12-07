@@ -18,7 +18,11 @@
 #
 # Hiding never reorders anything. fitcols() zeroes the column's width before it
 # adds up what the row costs, so the freed width flows into the detail column
-# exactly as it does when the pane itself is narrow.
+# exactly as it does when the pane itself is narrow. `detail` is the exception:
+# it is the column the others give their room to, so hiding it hides the whole
+# cell (the tool or prompt text, the subagent prefix, the directory prefix and the
+# hints of a closed row), lets the other columns in as if it needed nothing, and
+# gives the room to the name.
 # ---------------------------------------------------------------------------
 COLS_FILE="$STATE_DIR/cols"
 # key<TAB>what hiding it takes away. The picker rows are built from this, and it
@@ -82,12 +86,14 @@ toggle_col() {  # <key> [fzf port of the list behind the picker]
 # case over a padded string rather than a pipe into grep, for the SIGPIPE reason
 # above.
 col_rows() {  # key<TAB>the row as it is read
-  local hidden key desc mark
+  local hidden key desc mark kw
   hidden=" $(hidden_cols | tr '\n' ' ')"
+  # The key is padded to the longest key, so every description starts in one column.
+  kw=$(col_keys | LC_ALL=C awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }')
   cols_table | while IFS="$TAB" read -r key desc; do
     [ -n "$key" ] || continue
     case $hidden in *" $key "*) mark=' ' ;; *) mark=x ;; esac
-    printf '%s\t[%s] %-5s  %s\n' "$key" "$mark" "$key" "$desc"
+    printf '%s\t[%s] %-*s  %s\n' "$key" "$mark" "$kw" "$key" "$desc"
   done
 }
 

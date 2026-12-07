@@ -312,7 +312,7 @@ The model column SHALL show the model the session is set to now, as reported by 
 - **THEN** the column reads `haiku4.5`
 
 ### Requirement: Columns can be hidden with ctrl-w
-`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing.
+`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. Hiding a column gives its width to the detail and reorders nothing; hiding `detail` gives its room to the name.
 
 #### Scenario: Toggle twice
 - **WHEN** the user presses `enter` on `cost` in the picker twice
@@ -578,7 +578,7 @@ When the first word of a row's detail is `mcp__<server>__<tool>`, the list SHALL
 - **THEN** the row says `mcp__broken ✓`
 
 ### Requirement: The detail can be hidden
-`detail` SHALL be a column of the `ctrl-w` dialog, last in it and shown by default. While it is hidden the row SHALL carry none of the detail text, the other columns SHALL be let in as if the detail needed nothing, and the name SHALL take the room.
+`detail` SHALL be a column of the `ctrl-w` dialog, last in it and shown by default. Hidden, it hides the whole cell: the tool or prompt text, the subagent prefix, the directory prefix and the hint of a closed row. The other columns SHALL be let in as if it needed nothing, and the name SHALL take the room, a nested row paying its extra tee out of its name.
 
 #### Scenario: A hidden detail
 - **WHEN** the user hides `detail`

@@ -158,6 +158,8 @@ The dashboard is one way to find an agent. `prefix+w`, the status bar and `tmux 
 
 `ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
 
+Hiding `detail` hides the whole cell: the tool or prompt text, the `⑂` subagent count, the directory in front of a nested row and the hint of a closed row. The other columns come in as if the detail needed nothing, and the name takes the room.
+
 Hiding `cost` takes **every** figure in dollars with it: the column, the `⑂` subagent share and the project header's `/5h` total. Money you are not currently spending against a limit is the distraction this exists for. The subagent *count* (`⑂2`) is not money and stays. Nothing is ever reordered: the freed width goes to the detail column, exactly as it does when the pane itself is narrow.
 
 What is hidden lives one key per line in `$STATE_DIR/cols`, so it survives a restart.

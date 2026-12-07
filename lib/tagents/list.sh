@@ -793,7 +793,10 @@ list() {
         row = row sprintf(" %6s  ", cagt[i])
         # Immediately before the name, where the eye is already going.
         if (bdgw)  row = row DIM ufit(cbdg[i], bdgw) R " "
-        row = row ufit(cnm[i], namew)
+        # A hidden detail hides the whole cell, so a nested row pays its extra tee of three columns per level out of its name instead.
+        nw = namew
+        if (dethid) { nw = namew - 3 * rnest[i]; if (nw < 1) nw = 1 }
+        row = row ufit(cnm[i], nw)
         # Flat mode only: in the tree the group header above the row says this.
         if (projw) row = row " " DIM ufit(gname(rg[i]), projw) R
         if (ctxw)  row = row sprintf(" %s%*s%s", ctxcol(ccx[i]), ctxw, tok(ccx[i]), R)
@@ -817,6 +820,7 @@ list() {
         # columns the subagent prefix takes in front of the detail.
         dw = detw - 3 * rnest[i]
         if (dw < 0) dw = 0
+        if (dethid) { rbody[i] = row; continue }
         if (dw) {
           dtl = cdtl[i]
           if (uclen(dtl) > dw - prew) dtl = (dw - prew > 1) ? uclip(dtl, dw - prew - 1) "…" : ""

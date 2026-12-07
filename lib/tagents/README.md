@@ -21,8 +21,8 @@ others are built on `STATE_DIR` and `TAB`.
 | `state.sh` | 531 | the raw data every view reads |
 | `names.sh` | 404 | what an agent is called, and the window it names |
 | `tags.sh` | 75 | the words a session is found by |
-| `columns.sh` | 135 | which columns are on screen |
-| `list.sh` | 1162 | the rows — and the tally the status bar shows |
+| `columns.sh` | 142 | which columns are on screen |
+| `list.sh` | 1179 | the rows — and the tally the status bar shows |
 | `timeline.sh` | 166 | which agent worked when |
 | `preview.sh` | 205 | a row, up close |
 | `actions.sh` | 321 | what a key actually does |
