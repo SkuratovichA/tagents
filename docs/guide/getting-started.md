@@ -148,6 +148,7 @@ Running the installer again is the update, and `tagents update` does exactly tha
 - `tagents update --check` only says whether main has moved.
 - `install.sh --launchd` adds a LaunchAgent that runs the update daily at 04:17 (macOS). It remembers the `--hooks-dir` list and the `PATH` of the shell that installed, so node and pnpm are found.
 - An update runs `tagents setup` again only when the new version changes what it registers (`hooks/claude-settings.json`). On every other update your `settings.json` files are left alone, so an entry you removed on purpose stays removed.
+- Every update, and every run of the installer that finds nothing to move, then runs `tagents setup --plugins`, which brings the `tagents` and `okb` plugins to the versions of the managed copy in each Claude Code config directory where they are installed, and never installs one that is not. A run with nothing to update only asks `claude plugin list --json`. Restart a Claude Code session to get the new plugin. `tagents setup --plugins --check` says which plugin is behind.
 - You can run `tagents setup` yourself at any time, for example after you add an [account](./accounts). It adds what is missing, and a second run changes nothing.
 
 ## The Claude Code plugin

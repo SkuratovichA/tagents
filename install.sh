@@ -27,6 +27,8 @@
 #
 # The Claude Code settings: on a fresh install, and on an update that changes hooks/claude-settings.json, the installer runs `tagents setup` once the wrappers are written, with the --hooks-dir list below passed on to it. That registers the hooks and the status line in the settings.json of each Claude Code config directory (~/.claude, $CLAUDE_CONFIG_DIR, the config_dir of each profile). It only adds what is missing, keeps a copy of every file it changes and leaves a file it cannot parse as it is; when it refuses a file the run ends with status 1, after everything else is installed. Other updates do not run it, so a hook removed on purpose is not put back by the daily one. `tagents setup` by hand runs it at any time, and `tagents setup --check` says what is missing.
 #
+# The Claude Code plugins: every run that installs (a fresh install, an update that moved and a run that found the copy up to date, but not --check) ends by running `tagents setup --plugins` once the wrappers are written, when the copy holds .claude-plugin/marketplace.json. That brings each plugin of that marketplace (tagents and okb) that is installed in any Claude Code config directory (~/.claude, $CLAUDE_CONFIG_DIR, the config_dir of each profile) to the version the copy holds, and installs none that is not there. It runs every time, unlike the settings, because a plugin that is behind is behind whatever the update changed; a run with nothing to do asks claude for its plugin list and nothing more, since every `claude plugin update` fires the session hooks once. When it fails for a directory the run ends with status 1, after everything else is installed. `tagents setup --plugins` by hand does it at any time, and `tagents setup --plugins --check` says which plugin is behind.
+#
 #   sh install.sh                       install or update
 #   sh install.sh --check               say whether main has moved; change nothing
 #   sh install.sh --hooks-dir DIR       put the hook wrappers into DIR (repeatable;
@@ -452,6 +454,14 @@ run_setup() {
   if ! "$TAGENTS_HOME/tagents" setup "$@"; then SETUP_FAILED=1; fi
 }
 
+# The installed Claude Code plugins are brought to the copy's versions by `tagents setup --plugins`, on every run that installs. A copy without a marketplace file has no plugins to bring. What it refuses it has already said; the run ends with status 1 once everything else is installed.
+run_plugins() {
+  [ -f "$TAGENTS_HOME/.claude-plugin/marketplace.json" ] || return 0
+  set -- --plugins
+  if [ "$QUIET" = 1 ]; then set -- "$@" --quiet; fi
+  if ! "$TAGENTS_HOME/tagents" setup "$@"; then PLUGINS_FAILED=1; fi
+}
+
 # The default build needs node and pnpm; a test or a machine that overrides
 # TAGENTS_BUILD_CMD brings its own.
 need_toolchain() {
@@ -518,7 +528,7 @@ parse_args() {
 }
 
 main() {
-  QUIET=0; CHECK=0; LAUNCHD=0; SKIPPED=0; NATIVE_FAILED=0; SETUP_FAILED=0; FETCH_DIR=''; HOOK_DIRS=''
+  QUIET=0; CHECK=0; LAUNCHD=0; SKIPPED=0; NATIVE_FAILED=0; SETUP_FAILED=0; PLUGINS_FAILED=0; FETCH_DIR=''; HOOK_DIRS=''
   parse_args "$@"
 
   TAGENTS_HOME=${TAGENTS_HOME:-$HOME/.local/share/tagents}
@@ -620,6 +630,7 @@ main() {
   install_hooks
   if [ "$LAUNCHD" = 1 ]; then install_launchd; fi
   run_setup
+  run_plugins
 
   if [ "$SKIPPED" -gt 0 ]; then
     die "$SKIPPED file(s) were left alone, see above"
@@ -629,6 +640,9 @@ main() {
   fi
   if [ "$SETUP_FAILED" = 1 ]; then
     die "the Claude Code settings were not all set up, see above; once that is fixed, run: tagents setup"
+  fi
+  if [ "$PLUGINS_FAILED" = 1 ]; then
+    die "the Claude Code plugins were not all brought up to date, see above; once that is fixed, run: tagents setup --plugins"
   fi
   say "installed $(short "$(git -C "$TAGENTS_HOME" rev-parse HEAD)") from $TAGENTS_REF into $TAGENTS_HOME"
 }

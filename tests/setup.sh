@@ -869,5 +869,187 @@ lacks "...and does not blame the files" "not valid JSON" "$ERR"
 ok "...both files keep their bytes" "$sa $sb" "$(sum_of "$H/.claude-a/settings.json") $(sum_of "$H/.claude-b/settings.json")"
 ok "...and nothing is beside them" "settings.json settings.json" "$(listing "$H/.claude-a") $(listing "$H/.claude-b")"
 
+# ---------------------------------------------------------------------------
+t "18. tagents setup --plugins: the installed plugins are brought to the versions of this checkout"
+# ---------------------------------------------------------------------------
+# A stub claude answers `plugin list --json` from a fixture chosen by the config directory (unset means the default account, ~/.claude), raises the version of the entry on `plugin update`, refuses `plugin install`, and writes every call down with its CLAUDE_CONFIG_DIR (or the word unset) and its working directory. Nothing reaches a real claude or a real config directory.
+WT=$(jq -r .version "$ROOT/.claude-plugin/plugin.json"); WO=$(jq -r .version "$ROOT/plugins/okb/.claude-plugin/plugin.json")
+OLD=0.0.1
+
+mkplg() {  # <case name> — a case with a stub claude first on PATH
+  mkenv "$1"; FX=$E/fx; LOG=$E/claude.log; mkdir -p "$E/bin" "$FX"; : >"$LOG"
+  jq -n --arg t "$WT" --arg o "$WO" '{tagents: $t, okb: $o}' >"$FX/want.json"
+  cat >"$E/bin/claude" <<'STUB'
+#!/bin/sh
+cfg=${CLAUDE_CONFIG_DIR:-unset}
+k=$(basename "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")
+echo "$cfg|$(pwd -P)|$*" >>"$CLAUDE_LOG"
+case "$1 $2" in
+  "plugin list")
+    if [ -e "$FX/$k.listfail" ]; then echo "list went wrong" >&2; exit 1; fi
+    if [ -e "$FX/$k.notjson" ]; then echo "not json"; exit 0; fi
+    cat "$FX/$k.json" ;;
+  "plugin update")
+    id=$3; scope=user; [ "$4" = --scope ] && scope=$5
+    if [ -e "$FX/$k.updfail" ]; then echo "update went wrong" >&2; exit 1; fi
+    [ -e "$FX/$k.stuck" ] || jq --arg id "$id" --arg scope "$scope" --arg pwd "$(pwd -P)" --slurpfile w "$FX/want.json" \
+      'map(if .id == $id and (.scope // "user") == $scope and ($scope == "user" or .projectPath == $pwd) then .version = $w[0][($id | split("@")[0])] else . end)' \
+      "$FX/$k.json" >"$FX/$k.json.new" && mv "$FX/$k.json.new" "$FX/$k.json"
+    echo "updated $id" ;;
+  "plugin marketplace") echo "refreshed" ;;
+  *) echo "unexpected: $*" >&2; exit 9 ;;
+esac
+STUB
+  chmod +x "$E/bin/claude"
+  XENV="PATH=$E/bin:$PATH CLAUDE_LOG=$LOG FX=$FX"
+}
+entry() {  # <id> <version> <scope> [project folder]
+  jq -nc --arg id "$1" --arg v "$2" --arg s "$3" --arg p "${4:-}" \
+    '{id: $id, version: $v, scope: $s, enabled: true} + (if $p == "" then {} else {projectPath: $p} end)'
+}
+fixture() {  # <file name> <entry>…
+  local f=$1; shift
+  printf '%s\n' "$@" | jq -s . >"$FX/$f.json"
+}
+calls()   { cat "$LOG"; }
+verbs()   { cut -d'|' -f3 "$LOG" | cut -d' ' -f1-2 | sort | uniq -c | sed 's/^ *//' | tr '\n' ';'; }
+nupdate() { grep -c '|plugin update ' "$LOG"; }
+D1=''; D2=''
+
+# (a) two directories behind, the second with a project-scope copy too
+mkplg plg-behind; D1=$H/.claude; D2=$H/.claude-b; mkdir -p "$D2" "$H/proj"
+fixture .claude "$(entry tagents@tagents $OLD user)" "$(entry okb@tagents $OLD user)"
+fixture .claude-b "$(entry tagents@tagents $OLD user)" "$(entry tagents@tagents $OLD project "$H/proj")" "$(entry okb@tagents "$WO" user)"
+run --plugins --config-dir "$D1" --config-dir "$D2"
+ok "(a) two directories behind: exit 0" 0 "$RC"
+ok "...one marketplace update per directory" 2 "$(calls | grep -c '|plugin marketplace update tagents$')"
+ok "...one update per entry that is behind" 4 "$(nupdate)"
+contains "...the default account's calls have the variable unset" "unset|$H|plugin update tagents@tagents --scope user" "$(calls)"
+contains "...and the okb of the default account too" "unset|$H|plugin update okb@tagents --scope user" "$(calls)"
+contains "...the other account's calls have it set" "$D2|$H|plugin update tagents@tagents --scope user" "$(calls)"
+contains "...the project copy is updated from its folder" "$D2|$H/proj|plugin update tagents@tagents --scope project" "$(calls)"
+lacks "...an entry at the copy's version is not updated" "plugin update okb@tagents --scope user" "$(calls | grep "^$D2")"
+ok "...the other account's calls all carry its variable" 0 "$(calls | grep -v '^unset|' | grep -vc "^$D2|")"
+contains "...a line for the default account's tagents" "~/.claude: tagents@tagents $OLD -> $WT" "$OUT"
+contains "...a line for its okb" "~/.claude: okb@tagents $OLD -> $WO" "$OUT"
+contains "...a line for the project copy, with its folder" "~/.claude-b: tagents@tagents $OLD -> $WT (project, $H/proj)" "$OUT"
+ok "...four lines for moved entries" 4 "$(printf '%s\n' "$OUT" | grep -c -- ' -> ')"
+contains "...and the restart line" "sessions started before this keep the old plugin until they are restarted" "$OUT"
+ok "...the files now say the copy's versions" "$WT $WT $WT" "$(jq -r '.[] | select(.id == "tagents@tagents") | .version' "$FX/.claude.json" "$FX/.claude-b.json" | tr '\n' ' ' | sed 's/ $//')"
+ok "...nothing was installed" 0 "$(calls | grep -c 'plugin install')"
+ok "...stderr is empty" "" "$ERR"
+
+# (b) everything at the copy's versions: only the list
+: >"$LOG"
+run --plugins --config-dir "$D1" --config-dir "$D2"
+ok "(b) all at the copy's versions: exit 0" 0 "$RC"
+ok "...the only calls are the two lists" "2 plugin list;" "$(verbs)"
+contains "...says the same as setup does when nothing is missing" "~/.claude: already set up" "$OUT"
+lacks "...and no restart line" "restarted" "$OUT"
+
+# (c) --check
+mkplg plg-check; D1=$H/.claude
+fixture .claude "$(entry tagents@tagents $OLD user)" "$(entry okb@tagents "$WO" user)"
+run --plugins --check --config-dir "$D1"
+ok "(c) --check with one entry behind: exit 1" 1 "$RC"
+ok "...its line" "~/.claude: tagents@tagents is at $OLD, the copy has $WT" "$OUT"
+ok "...only the list was called" "1 plugin list;" "$(verbs)"
+ok "...and the file did not change" "$OLD" "$(jq -r '.[0].version' "$FX/.claude.json")"
+fixture .claude "$(entry tagents@tagents "$WT" user)"
+run --plugins --check --config-dir "$D1"
+ok "...with nothing behind: exit 0" 0 "$RC"
+
+# (d) a directory without the plugins
+mkplg plg-none; D1=$H/.claude
+fixture .claude "$(entry other@elsewhere $OLD user)"
+run --plugins --config-dir "$D1"
+ok "(d) a directory without the plugins: exit 0" 0 "$RC"
+ok "...only the list was called, never an install" "1 plugin list;" "$(verbs)"
+contains "...and it says so" "none of the plugins of tagents is installed here" "$OUT"
+
+# (e) no claude on PATH
+mkenv plg-noclaude; mkdir -p "$E/bin"
+for c in jq sed cat env mktemp rm ls tr cut sort grep basename dirname cp mv readlink uname; do
+  p=$(command -v "$c") && ln -sf "$p" "$E/bin/$c"
+done
+XENV="PATH=$E/bin"
+run --plugins
+ok "(e) no claude on PATH: exit 0" 0 "$RC"
+contains "...the line" "the Claude Code plugins were not looked at: claude is not on PATH" "$OUT"
+XENV=''
+
+# (f) an update that fails in the first directory: the second is still brought up
+mkplg plg-fail; D1=$H/.claude; D2=$H/.claude-b; mkdir -p "$D2"
+fixture .claude "$(entry tagents@tagents $OLD user)"
+fixture .claude-b "$(entry tagents@tagents $OLD user)"
+: >"$FX/.claude.updfail"
+run --plugins --config-dir "$D1" --config-dir "$D2"
+ok "(f) an update that exits 1: exit 1" 1 "$RC"
+contains "...the error line" "~/.claude: claude plugin update tagents@tagents --scope user failed" "$ERR"
+contains "...with what claude said" "update went wrong" "$ERR"
+contains "...the second directory was still brought up" "~/.claude-b: tagents@tagents $OLD -> $WT" "$OUT"
+
+# (g) a version that does not move
+mkplg plg-stuck; D1=$H/.claude
+fixture .claude "$(entry tagents@tagents $OLD user)"
+: >"$FX/.claude.stuck"
+run --plugins --config-dir "$D1"
+ok "(g) a version that does not move: exit 1" 1 "$RC"
+contains "...the error line names both versions" "tagents@tagents is at $OLD after the update and the copy has $WT" "$ERR"
+lacks "...and no restart line" "restarted" "$OUT"
+
+# (h) a project folder that is gone
+mkplg plg-gone; D1=$H/.claude
+fixture .claude "$(entry tagents@tagents $OLD project "$H/gone")"
+run --plugins --config-dir "$D1"
+ok "(h) a project folder that is gone: exit 0" 0 "$RC"
+contains "...its line" "~/.claude: tagents@tagents (project, $H/gone): the project folder is gone, skipped" "$OUT"
+ok "...no update was called" 0 "$(nupdate)"
+
+# (i) only okb is behind
+mkplg plg-okb; D1=$H/.claude
+fixture .claude "$(entry tagents@tagents "$WT" user)" "$(entry okb@tagents $OLD user)"
+run --plugins --config-dir "$D1"
+ok "(i) only okb behind: exit 0" 0 "$RC"
+ok "...only okb is updated" "1" "$(nupdate)"
+contains "...okb" "plugin update okb@tagents --scope user" "$(calls)"
+
+# a list that fails, or is no array, is an error of that directory and the run goes on
+mkplg plg-badlist; D1=$H/.claude; D2=$H/.claude-b; mkdir -p "$D2"
+fixture .claude "$(entry tagents@tagents $OLD user)"
+fixture .claude-b "$(entry tagents@tagents $OLD user)"
+: >"$FX/.claude.listfail"
+run --plugins --config-dir "$D1" --config-dir "$D2"
+ok "a list that fails: exit 1" 1 "$RC"
+contains "...the error line" "~/.claude: claude plugin list failed" "$ERR"
+contains "...and the next directory is done" "~/.claude-b: tagents@tagents $OLD -> $WT" "$OUT"
+rm -f "$FX/.claude.listfail"; : >"$FX/.claude.notjson"
+run --plugins --config-dir "$D1"
+ok "a list that is not JSON: exit 1" 1 "$RC"
+contains "...the error line" "did not print a JSON array" "$ERR"
+
+# a config dir named and missing is an error, like for the settings
+mkplg plg-missing
+run --plugins --config-dir "$H/nope"
+ok "a --config-dir that is not there: exit 1" 1 "$RC"
+contains "...says so" "there is no such directory" "$ERR"
+
+# (j) the options that do not go with it
+mkplg plg-usage
+run --plugins --statusline
+ok "(j) --plugins --statusline: exit 2" 2 "$RC"
+contains "...says why" "cannot be combined" "$ERR"
+run --plugins --hooks-dir "$H/x"
+ok "--plugins --hooks-dir: exit 2" 2 "$RC"
+ok "...and claude was not called" 0 "$(calls | wc -l | tr -d ' ')"
+
+# the default account is the one with the variable unset, even when the variable names it
+mkplg plg-var; D1=$H/.claude
+fixture .claude "$(entry tagents@tagents $OLD user)"
+CLAUDE_CONFIG_DIR=$H/.claude run --plugins
+ok "CLAUDE_CONFIG_DIR naming ~/.claude: one directory, exit 0" 0 "$RC"
+ok "...claude is run with the variable unset" "0" "$(calls | grep -vc '^unset|')"
+XENV=''
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
