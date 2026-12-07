@@ -23,7 +23,7 @@ others are built on `STATE_DIR` and `TAB`.
 | `tags.sh` | 75 | the words a session is found by |
 | `columns.sh` | 142 | which columns are on screen |
 | `list.sh` | 1179 | the rows — and the tally the status bar shows |
-| `timeline.sh` | 166 | which agent worked when |
+| `timeline.sh` | 168 | which agent worked when |
 | `preview.sh` | 205 | a row, up close |
 | `actions.sh` | 321 | what a key actually does |
 | `refresh.sh` | 671 | keeping a list current |
@@ -32,7 +32,7 @@ others are built on `STATE_DIR` and `TAB`.
 | `follow.sh` | 168 | the list's mark and cursor following the viewport, repainted from the rows the dashboard kept, and the hooks that do it |
 | `migrate.sh` | 88 | the one pass that sent the previous version's seats home |
 | `rows.sh` | 131 | what a key does to a row: select, go to, join, break out, kill |
-| `closed.sh` | 258 | the sessions that stopped running |
+| `closed.sh` | 259 | the sessions that stopped running |
 | `resurrect.sh` | 393 | every chat back where it was after a reboot |
 | `launch.sh` | 361 | starting an agent |
 | `projects.sh` | 478 | a tmux session as a project: its record, its main chat, forgetting it, and the chats a chat starts and ends (`spawn`, `close`) |
