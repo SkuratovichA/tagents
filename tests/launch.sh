@@ -1295,5 +1295,115 @@ done
 has "F1 a lead's brief copy names tagents tree" '`tagents tree`' "$(cat "$BRIEFS/$LEADA.md")"
 hasnt "F1 ...a worker's does not" 'tagents tree' "$(cat "$BRIEFS/$WORKA.md")"
 
+# ---------------------------------------------------------------------------
+t "M1. the plugin's server makes a project: tagents_project_new and tagents_project_list over stdio"
+# ---------------------------------------------------------------------------
+# The server is tagents-core mcp on the repository's contract.json, and the program a tool runs is `tagents`: a shim on a $PATH of its own, so nothing else of this suite sees it. The tmux server is the suite's, through $TMUX, as it is for a call made from a Claude Code session in tmux.
+MCPBIN="$ROOT/mcp-bin"; mkdir -p "$MCPBIN"
+printf '#!/bin/sh\nexec bash "%s" "$@"\n' "$TA" >"$MCPBIN/tagents"; chmod +x "$MCPBIN/tagents"
+# The binary the server runs in: $TAGENTS_CORE_BIN, else this checkout's debug build, else the one on PATH.
+CORE=${TAGENTS_CORE_BIN:-}
+[ -n "$CORE" ] || { [ -x "$HERE/../target/debug/tagents-core" ] && CORE="$HERE/../target/debug/tagents-core"; }
+[ -n "$CORE" ] || CORE=$(command -v tagents-core || true)
+if [ ! -x "$CORE" ]; then
+  echo "  launch.sh: no tagents-core to run the server in: build it (cargo build -p tagents-core) or set TAGENTS_CORE_BIN to one; the M checks fail until then"
+  CORE=/nonexistent/tagents-core
+fi
+CONTRACT="$HERE/../contract.json"
+# mcp_calls <file> <request>…: the handshake, the requests (each a tools/call with its id), and the server's lines in <file>; stdin stays open until every request is answered, or ~10s.
+mcp_calls() {
+  local file=$1 want=$(($# + 0)) i=0; shift
+  : >"$file"
+  {
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"launch.sh","version":"0"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' "$@"
+    while [ "$(grep -c '"id":' "$file" 2>/dev/null)" -lt "$want" ] && [ "$i" -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  } | env TMUX="$SOCK,0,0" ${MCP_PANE:+TMUX_PANE="$MCP_PANE"} PATH="$MCPBIN:$PATH" "$CORE" mcp --contract "$CONTRACT" >"$file" 2>"$file.err"
+}
+# mcp_req <id> <tool> [<key> <value>]…: a tools/call request whose arguments are the string pairs (a value @true is the boolean true); built by jq, the pairs read from its input so that a value starting with a dash is not taken for an option, because bash 3.2 brace-expands a quoted JSON object with a comma in it inside a command substitution.
+mcp_req() { local id=$1 tool=$2; shift 2; { [ $# -eq 0 ] || printf '%s\n' "$@"; } | jq -ncR --argjson id "$id" --arg tool "$tool" '[inputs] as $p | {jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: $tool, arguments: ([range(0; $p | length; 2)] | map({($p[.]): ($p[. + 1] | if . == "@true" then true else . end)}) | add // {})}}'; }
+# mcp_field <file> <id> <exit|stdout|stderr>: a field of the answer to a call
+mcp_field() { jq -r --argjson id "$2" --arg f "$3" 'select(.id == $id) | .result.content[0].text | fromjson | .[$f]' "$1"; }
+
+PJM="$ROOT/personal/repo/packages/mcp-app"; mkdir -p "$PJM"
+clear_out
+mcp_calls "$OUT/m1.jsonl" "$(mcp_req 2 tagents_project_new dir "$PJM" name mcpapp)"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "M1 a call with dir and name answers exit 0" 0 "$(mcp_field "$OUT/m1.jsonl" 2 exit)"
+mpane=${f##*/}; mpane=%${mpane%.out}
+ok "M1 ...and prints the name, the pane and where it is" \
+   "mcpapp${TAB}$mpane${TAB}mcpapp:$(tm display -p -t "$mpane" '#{window_index}' 2>/dev/null)" "$(mcp_field "$OUT/m1.jsonl" 2 stdout | tr -d '\n')"
+ok "M1 ...the tmux session exists" yes "$(tm has-session -t =mcpapp 2>/dev/null && echo yes || echo no)"
+ok "M1 ...the main chat started in the directory, as the project's main chat" "$PJM main mcpapp" "$(field PWD "$f") $(field TA_ROLE "$f") $(field TA_PROJECT "$f")"
+ok "M1 ...tagents project list names it" "mcpapp${TAB}$PJM${TAB}mcpapp${TAB}personal" "$(run project list 2>/dev/null | grep "^mcpapp$TAB")"
+nsess=$(tm list-sessions -F x | wc -l | tr -d ' ')
+mcp_calls "$OUT/m1b.jsonl" "$(mcp_req 2 tagents_project_new dir "$PJM" name mcpapp)" "$(mcp_req 3 tagents_project_list)"
+ok "M1 the same call again is refused with exit 1" 1 "$(mcp_field "$OUT/m1b.jsonl" 2 exit)"
+has "M1 ...and says why" "mcpapp is a project already" "$(mcp_field "$OUT/m1b.jsonl" 2 stderr)"
+ok "M1 ...and makes no second session" "$nsess" "$(tm list-sessions -F x | wc -l | tr -d ' ')"
+ok "M1 tagents_project_list answers exit 0" 0 "$(mcp_field "$OUT/m1b.jsonl" 3 exit)"
+has "M1 ...with the project's line" "mcpapp${TAB}$PJM${TAB}mcpapp${TAB}personal" "$(mcp_field "$OUT/m1b.jsonl" 3 stdout)"
+# A profile after a name that was left out: the server refuses the gap before it runs anything, the verb takes the profile only after the name.
+mcp_calls "$OUT/m1c.jsonl" "$(mcp_req 2 tagents_project_new dir "$PJM" profile work)"
+ok "M1 a profile without a name is refused by the server with exit 2 (usage), naming the gap, before the verb runs" "2 yes" "$(mcp_field "$OUT/m1c.jsonl" 2 exit) $(mcp_field "$OUT/m1c.jsonl" 2 stderr | grep -q 'argument "profile" needs "name" before it' && echo yes || echo no)"
+ok "M1 ...and nothing was started" "$nsess" "$(tm list-sessions -F x | wc -l | tr -d ' ')"
+mcp_calls "$OUT/m1d.jsonl" "$(mcp_req 2 tagents_project_new dir "$NOR" name mcpwork profile work)"
+ok "M1 a name and a profile answer exit 0, and the record names the profile" "0 mcpwork${TAB}$NOR${TAB}mcpwork${TAB}work" "$(mcp_field "$OUT/m1d.jsonl" 2 exit) $(run project list 2>/dev/null | grep "^mcpwork$TAB")"
+mcp_calls "$OUT/m1e.jsonl" "$(mcp_req 2 tagents_project_new dir "$NOR" name mcpask)"
+ok "M1 a directory whose rule says ask answers exit 2 and names the profiles" "2 yes" "$(mcp_field "$OUT/m1e.jsonl" 2 exit) $(mcp_field "$OUT/m1e.jsonl" 2 stderr | grep -q 'name one of: .*work' && echo yes || echo no)"
+
+# ---------------------------------------------------------------------------
+t "M2. the plugin's server runs spawn, tree, close and project forget from a project's main chat"
+# ---------------------------------------------------------------------------
+# The server is a child of the chat's own Claude Code and holds its environment, TMUX_PANE among it, which is how the verb finds its caller: so the call is made with TMUX_PANE of the main chat of mcpapp, M1's project.
+printf '%s\tworking\tsid-mcp-main\t%s\t\t\t%s\n' "$(date +%s)" "$PJM" "$HOME/.claude-personal" >"$STATE/${mpane#%}.tsv"
+printf 'main\tmcpapp\tmcpapp\t\t\n' >"$STATE/tree/sid-mcp-main"
+clear_out
+MCP_PANE=$mpane mcp_calls "$OUT/m2a.jsonl" "$(mcp_req 2 tagents_spawn role worker title 'mcp worker' brief "$SPSRC/lead.md")"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+wpane=${f##*/}; wpane=%${wpane%.out}
+ok "M2 tagents_spawn answers exit 0" 0 "$(mcp_field "$OUT/m2a.jsonl" 2 exit)"
+ok "M2 ...with the address, the pane and where it is" "mcpapp-mcp-worker${TAB}$wpane${TAB}mcpapp:$(tm display -p -t "$wpane" '#{window_index}' 2>/dev/null)" "$(mcp_field "$OUT/m2a.jsonl" 2 stdout | tr -d '\n')"
+ok "M2 ...and the chat is a worker of that project, at that address" "worker mcpapp mcpapp-mcp-worker" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_ADDR "$f")"
+printf '%s\tdone\tsid-mcp-w\t%s\t\t\t%s\n' "$(date +%s)" "$PJM" "$HOME/.claude-personal" >"$STATE/${wpane#%}.tsv"
+printf 'worker\tmcpapp\tmcpapp-mcp-worker\tmcpapp\tmcp worker\n' >"$STATE/tree/sid-mcp-w"
+MCP_PANE=$mpane mcp_calls "$OUT/m2b.jsonl" "$(mcp_req 2 tagents_tree)"
+ok "M2 tagents_tree answers exit 0 and lists that chat" "0 mcpapp-mcp-worker${TAB}worker${TAB}mcpapp" "$(mcp_field "$OUT/m2b.jsonl" 2 exit) $(mcp_field "$OUT/m2b.jsonl" 2 stdout | awk -F"$TAB" '$1 == "mcpapp-mcp-worker" { print $1 "\t" $2 "\t" $3 }')"
+: >"$OUT/killed.log"
+MCP_PANE=$mpane mcp_calls "$OUT/m2c.jsonl" "$(mcp_req 2 tagents_close address mcpapp-mcp-worker)"
+ok "M2 tagents_close answers exit 0 with closed and the address" "0 closed${TAB}mcpapp-mcp-worker" "$(mcp_field "$OUT/m2c.jsonl" 2 exit) $(mcp_field "$OUT/m2c.jsonl" 2 stdout | tr -d '\n')"
+i=0; while tm list-panes -a -F '#{pane_id}' | grep -qx -- "$wpane" && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.25; done
+ok "M2 ...and the pane is gone" no "$(tm list-panes -a -F '#{pane_id}' | grep -qx -- "$wpane" && echo yes || echo no)"
+# The rest of the options, through the one-word form: a title that starts with a dash and holds an =, a model, a directory.
+MDIR="$ROOT/personal/repo/packages/mcp-dir"; mkdir -p "$MDIR"
+clear_out
+MCP_PANE=$mpane mcp_calls "$OUT/m2h.jsonl" "$(mcp_req 2 tagents_spawn role worker title '-x=y z' dir "$MDIR" model opus brief "$SPSRC/lead.md")"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+hpane=${f##*/}; hpane=%${hpane%.out}
+ok "M2 spawn with dir, model and a title that starts with a dash and holds an =: exit 0, the address from the title" "0 mcpapp-x-y-z" "$(mcp_field "$OUT/m2h.jsonl" 2 exit) $(mcp_field "$OUT/m2h.jsonl" 2 stdout | cut -f1)"
+ok "M2 ...the chat started in that directory, as that address, on that model" "$MDIR mcpapp-x-y-z yes" "$(field PWD "$f") $(field TA_ADDR "$f") $(field ARGS "$f" | grep -q -- '--model opus' && echo yes || echo no)"
+ok "M2 ...and its title is the one given" "-x=y z" "$(field TA_TITLE "$f")"
+printf '%s\tworking\tsid-mcp-h\t%s\t\t\t%s\n' "$(date +%s)" "$MDIR" "$HOME/.claude-personal" >"$STATE/${hpane#%}.tsv"
+printf 'worker\tmcpapp\tmcpapp-x-y-z\tmcpapp\t-x=y z\n' >"$STATE/tree/sid-mcp-h"
+MCP_PANE=$mpane mcp_calls "$OUT/m2i.jsonl" "$(mcp_req 2 tagents_close address mcpapp-x-y-z)"
+ok "M2 tagents_close of a working chat is refused with exit 1" 1 "$(mcp_field "$OUT/m2i.jsonl" 2 exit)"
+MCP_PANE=$mpane mcp_calls "$OUT/m2j.jsonl" "$(mcp_req 2 tagents_close address mcpapp-x-y-z force @true)"
+ok "M2 ...and with force true it closes the working chat: exit 0, closed and the address" "0 closed${TAB}mcpapp-x-y-z" "$(mcp_field "$OUT/m2j.jsonl" 2 exit) $(mcp_field "$OUT/m2j.jsonl" 2 stdout | tr -d '\n')"
+# Not a chat of a project: the pane of the dashboard's own session, and no pane at all.
+npanes=$(tm list-panes -a -F x | wc -l | tr -d ' ')
+dpane=$(tm list-panes -t =tatest-dash -F '#{pane_id}' | head -1)
+clear_out
+MCP_PANE=$dpane mcp_calls "$OUT/m2d.jsonl" "$(mcp_req 2 tagents_spawn role worker title 'nobody' brief "$SPSRC/lead.md")"
+ok "M2 a spawn from a server whose pane is no chat of a project is refused with exit 1" 1 "$(mcp_field "$OUT/m2d.jsonl" 2 exit)"
+has "M2 ...with the verb's own words" "only a project's main chat or a lead can start a chat" "$(mcp_field "$OUT/m2d.jsonl" 2 stderr)"
+mcp_calls "$OUT/m2e.jsonl" "$(mcp_req 2 tagents_spawn role worker title 'nobody' brief "$SPSRC/lead.md")"
+ok "M2 ...and from a server with no pane at all, exit 3" 3 "$(mcp_field "$OUT/m2e.jsonl" 2 exit)"
+ok "M2 ...and neither started a pane" "$npanes" "$(tm list-panes -a -F x | wc -l | tr -d ' ')"
+mcp_calls "$OUT/m2f.jsonl" "$(mcp_req 2 tagents_project_forget name mcpwork)"
+ok "M2 tagents_project_forget of a project whose session is up is refused with exit 1" 1 "$(mcp_field "$OUT/m2f.jsonl" 2 exit)"
+tm kill-session -t =mcpwork >/dev/null 2>&1
+mcp_calls "$OUT/m2g.jsonl" "$(mcp_req 2 tagents_project_forget name mcpwork)"
+ok "M2 ...and once the session is gone, exit 0 and the record is dropped" "0 0" "$(mcp_field "$OUT/m2g.jsonl" 2 exit) $(run project list 2>/dev/null | grep -c "^mcpwork$TAB")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

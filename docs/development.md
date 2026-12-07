@@ -61,7 +61,7 @@ The tests read `tagents`, `tnotes` and `tusage` from the checkout as they run. A
 |-------|--------|
 | `tests/config.sh` | the config reader on the shipped example and the overlays, the rules, the command builder and the checker, with no tmux involved |
 | `tests/config-toml.sh` | the TOML reader, which file is read, the per-machine overlay and what `--check` and the status bar say about it, with no tmux involved |
-| `tests/launch.sh` | starting and resuming real agents |
+| `tests/launch.sh` | starting and resuming real agents, and the plugin's server making a project and running its chats (needs a `tagents-core` binary: `$TAGENTS_CORE_BIN`, else this checkout's `target/debug/tagents-core`, else the one on `PATH`) |
 | `tests/window-rows.sh` | selecting, joining and killing rows across windows and sessions, and the list's cursor following the viewport |
 | `tests/ui.sh` | what the row looks like: the badge column, the hidden ones, the `?` window running a real key, the one-line header, the `ctrl-v` modal, and the order, which is checked by making a state change and asserting that nothing moved |
 | `tests/names.sh` | the window naming, including the refusal to overwrite a name you typed |

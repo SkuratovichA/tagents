@@ -53,6 +53,38 @@ test('the verbs that stop or remove something are destructive, the ones that onl
   assert.equal(effectOf('tagents', '--new'), 'spawn');
 });
 
+test('the project verbs are tools: what is required, what is optional, what a call defaults, and what each hints', async () => {
+  const tools = new Map(tagentsServer(await cliContracts(REPO_ROOT)).tools.map((tool) => [tool.name, tool]));
+  const shape = (name: string) => {
+    const tool = tools.get(name);
+    assert.ok(tool, name);
+    return { properties: tool.inputSchema['properties'], required: tool.inputSchema['required'], hints: tool.annotations };
+  };
+  const made = shape('tagents_project_new');
+  assert.deepEqual(made.properties, { dir: { type: 'string' }, name: { type: 'string' }, profile: { type: 'string' }, detach: { type: 'boolean', default: true } });
+  assert.deepEqual(made.required, ['dir']);
+  assert.deepEqual(shape('tagents_project_list').properties, {});
+  assert.deepEqual(shape('tagents_project_forget').properties, { name: { type: 'string' } });
+  assert.deepEqual(shape('tagents_project_forget').required, ['name']);
+  const spawned = shape('tagents_spawn');
+  assert.deepEqual(spawned.properties, { role: { type: 'string' }, title: { type: 'string' }, brief: { type: 'string' }, dir: { type: 'string' }, model: { type: 'string' } });
+  assert.deepEqual(spawned.required, ['role', 'title', 'brief']);
+  const closed = shape('tagents_close');
+  assert.deepEqual(closed.properties, { address: { type: 'string' }, force: { type: 'boolean' } });
+  assert.deepEqual(closed.required, ['address']);
+  const reading = { readOnlyHint: true, openWorldHint: false };
+  const spawning = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+  const removing = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+  assert.deepEqual(shape('tagents_tree').hints, reading);
+  assert.deepEqual(shape('tagents_project_list').hints, reading);
+  assert.deepEqual(shape('tagents_project_new').hints, spawning);
+  assert.deepEqual(shape('tagents_spawn').hints, spawning);
+  assert.deepEqual(shape('tagents_close').hints, removing);
+  // `project forget` removes the record of a project: a verb that removes something is destructive, as the test above says.
+  assert.deepEqual(shape('tagents_project_forget').hints, removing);
+  assert.deepEqual(shape('tagents_tree').properties, {});
+});
+
 test('a verb that starts something says so in the first words of its description, because that is what a permission prompt shows', async () => {
   for (const cli of await cliContracts(REPO_ROOT)) {
     for (const command of cli.commands.filter((c) => c.effect === 'spawn')) {

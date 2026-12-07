@@ -47,13 +47,15 @@ If that server is already registered by hand with `claude mcp add`, remove the h
 
 ### The `tagents` MCP server
 
-The server gives a session a tool for each verb of the contract that is meant for a model, twenty-two of them, and two that find a past session, so Claude can do from a conversation what you do from a shell: send a desktop notification, open another Claude Code session on an account of your choice as a window of your tmux (several in a row is how a day can start), open a window running a command, or list and read sessions and notes.
+The server gives a session a tool for each verb of the contract that is meant for a model, twenty-eight of them, and two that find a past session, so Claude can do from a conversation what you do from a shell: send a desktop notification, open another Claude Code session on an account of your choice as a window of your tmux (several in a row is how a day can start), open a window running a command, make a project and start the chats of its own, or list and read sessions and notes.
 
 | ask Claude to | tool | runs |
 |---|---|---|
 | notify you | `notify_send` | `tagents-notify send` |
 | open a session in a directory, on an account | `tagents_new` | `tagents --new` |
 | open a window running a command | `tagents_window` | `tagents --window` |
+| make a project: a tmux session with a main chat that runs the work through chats of its own | `tagents_project_new`, `tagents_project_list`, `tagents_project_forget` | `tagents project new`, `list`, `forget` |
+| start, list and end the chats of a project, from its main chat or a lead | `tagents_spawn`, `tagents_tree`, `tagents_close` | `tagents spawn`, `tree`, `close` |
 | see what is running | `core_session_list`, `core_session_last`, `core_sessions_show` | `tagents-core session …` |
 | find a past session by its project or opening prompt | `sessions_recent`, `sessions_search` | answered by the server itself, as `tagents-core sessions` prints them |
 | tag a session so you can find it in the dashboard's search | `tagents_tags_add`, `tagents_tags`, `tagents_tags_set` | `tagents --tags-add`, `--tags`, `--tags-set` |
@@ -61,7 +63,7 @@ The server gives a session a tool for each verb of the contract that is meant fo
 
 - A tool is named after its verb and takes its arguments, so the list grows with the commands: a verb added to a spec is a new tool once the plugin updates ([how](../architecture/contract#the-tools-follow-the-verbs)). A verb that opens a session or sends a prompt, and the verbs that need a dialog or run until stopped, are left out on purpose: they stay commands of the CLI.
 - The plugin registers a `SessionStart` hook (`hooks/hooks.json`) that tells a session started by hand in a tmux pane its own session id and that it can tag itself with `tagents_tags_add`. A session started with `claude -p`, or outside tmux, hears nothing.
-- `tagents_new` and `tagents_window` open windows in the tmux server Claude Code runs in. Outside tmux they refuse with exit 3 and open nothing. A tool opens its window in the background: the window you are looking at stays selected, the answer says which pane and window it opened, and `detach: false` selects the new one instead. `tagents_new` with the profile `ask` is refused with exit 2 and the list of profiles, because a tool call cannot answer a dialog.
+- `tagents_new`, `tagents_window` and `tagents_project_new` open windows in the tmux server Claude Code runs in; `tagents_spawn`, `tagents_tree` and `tagents_close` need it too, and find their caller by the pane Claude Code runs in, so they answer exit 1 from a chat that is no main chat or lead, or no chat of a project, and exit 3 outside tmux. A project made by `tagents_project_new` in a directory Claude Code has not been trusted in waits at Claude Code's own trust question in its window until you answer it, and a directory whose account the config rules leave open is refused with exit 2 and the profiles to pass. Outside tmux they refuse with exit 3 and open nothing. A tool opens its window in the background: the window you are looking at stays selected, the answer says which pane and window it opened, and `detach: false` selects the new one instead. `tagents_new` with the profile `ask` is refused with exit 2 and the list of profiles, because a tool call cannot answer a dialog.
 - Nothing a call starts outlives the call. If you cancel it, if it has not ended after five minutes, or if the session closes, the program and everything it started in its process group are stopped; a process that starts a session of its own, as a daemon does, is not. The output of a call is cut at 256 KiB with a line that says so.
 - The server runs in the prebuilt Rust binary (`tagents-core mcp`) when the installer has put one on the machine, and answers with the needs-binary line and exit 69 otherwise: node no longer has an MCP server of its own.
 - The plugin adds no permission. Claude Code asks before each tool runs; the tools say what they start in the first words of their description, and read-only tools are marked as such.

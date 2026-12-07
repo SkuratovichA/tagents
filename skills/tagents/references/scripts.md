@@ -151,13 +151,17 @@ stays worth reacting to.
                           --model says. Prints the address, the pane and where
                           it is, TAB-separated. After a spawn the parent
                           subscribes to the child's idle notice and ends its
-                          turn; the child answers with one message. Exits 0
-                          done, 1 refused, 3 outside a chat's pane
+                          turn; the child answers with one message. An option
+                          is also taken as --role=lead. Exits 0 done, 1
+                          refused (a pane that is no chat of a project among
+                          them), 3 outside tmux
   tagents close ADDRESS [--force]
                           end the chat of that address and every chat under it,
-                          deepest first. Only its parent may; a chat that is
+                          deepest first. Only a chat above it in the tree may
+                          (its parent, or that chat's parent); a chat that is
                           working is left alone unless --force. Exits 0 done, 1
-                          refused, 3 outside a chat's pane
+                          refused (a pane that is no chat of a project among
+                          them), 3 outside tmux
   tagents tree            from the shell of a chat of a project: a header and
                           one line for each chat below it (the caller left
                           out, a parent before its children, siblings by

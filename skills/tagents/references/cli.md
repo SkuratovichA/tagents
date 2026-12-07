@@ -300,6 +300,76 @@ Usage: `tagents --window <DIR> <COMMAND> [--detach]`
 |---|---|---|---|
 | `--detach` | boolean | no | no |
 
+### project new
+
+starts a project in DIR: a tmux session named NAME whose first window is the project's main chat, a Claude Code session started in DIR on the account PROFILE (default: the one the config rules pick), which splits the work among chats it starts and which the dashboard shows as a group; NAME defaults to the directory's own name, is letters, digits, - and _ only, at most 40 characters and not starting with a dash, and the project's session is NAME-p when the dashboard's own session has NAME; it is refused with exit 1 when DIR is not a directory, when NAME is unusable, is a project or a tmux session already, or is the address of a chat started before, and when PROFILE is not in the config; exit 2 when the config rules ask which account and nobody can be asked, which names the profiles to pass; a call that gives PROFILE without NAME is refused with exit 2 before anything runs, so to choose the account give a name too; it prints NAME, the pane of the main chat and where it is as session:index, separated by tabs; detach (the default for a tool call) does not show or select the window and opens no dialog; in a directory Claude Code has not been trusted in, the main chat waits at Claude Code's own trust question until the owner answers it in that window
+
+Tool: `tagents_project_new`
+
+Usage: `tagents project new <DIR> [NAME] [PROFILE] [--detach]`
+
+| Flag | Type | Required | Repeatable |
+|---|---|---|---|
+| `--detach` | boolean | no | no |
+
+### project list
+
+prints the projects, one per line: name, home directory, tmux session and profile, separated by tabs, and nothing when there are none
+
+Tool: `tagents_project_list`
+
+Usage: `tagents project list`
+
+This verb takes no flags.
+
+### project forget
+
+drops the record of the project NAME, whose tmux session is gone: the session's saved directory, the transcripts and the chats' tree files stay, and the dashboard no longer lists the project; it is refused with exit 1 when there is no such project or its session is still up, so close it first; prints nothing and exits 0 when done
+
+Tool: `tagents_project_forget`
+
+Usage: `tagents project forget <NAME>`
+
+This verb takes no flags.
+
+### spawn
+
+starts a chat of its own, a Claude Code session in a new window of the project's tmux session, told to read the file brief; only a project's main chat or a lead may call it, from the chat's own session (a main chat may start a lead or a worker, a lead a worker, nobody else); role is lead or worker, title names the chat on the dashboard (one line, at most 80 characters, and it makes the chat's address under the caller's), brief is a readable file the new chat is told to read first, dir is where it starts (default: the working directory of the server), and model is a model alias, which for a worker is projects.worker_model of the config (sonnet) unless given; brief and dir are best given as absolute paths, because the call runs in the server's working directory and a relative path is read against that; it prints the address, the pane and where it is as session:index, separated by tabs, and opens no dialog; after a spawn the caller subscribes to the child's idle notice and ends its turn, and the child answers with one message; exit 0 done, 1 refused (a pane that is no chat of a project, a caller that is no main chat or lead, a role the caller may not start, an empty title, an unreadable brief, a bad model), 3 outside tmux
+
+Tool: `tagents_spawn`
+
+Usage: `tagents spawn --role <role> --title <title> --brief <brief> [--dir <dir>] [--model <model>]`
+
+| Flag | Type | Required | Repeatable |
+|---|---|---|---|
+| `--role` | string | yes | no |
+| `--title` | string | yes | no |
+| `--brief` | string | yes | no |
+| `--dir` | string | no | no |
+| `--model` | string | no | no |
+
+### close
+
+ends the running chat of ADDRESS and every chat under it, deepest first; only a chat above it in the tree may call it (its parent, or that chat's parent), from a chat of a project; a chat that is working is left alone and the call is refused unless force is given; the tree files and brief copies stay, so a closed chat resumes into its place; it prints closed and the address, separated by a tab, for each chat it ended; exit 0 done, 1 refused (a pane that is no chat of a project, no running chat has that address, the caller is not above it in the tree, a chat is working) or a pane that did not end (named on standard error, the rest are still closed), 3 outside tmux
+
+Tool: `tagents_close`
+
+Usage: `tagents close <ADDRESS> [--force]`
+
+| Flag | Type | Required | Repeatable |
+|---|---|---|---|
+| `--force` | boolean | no | no |
+
+### tree
+
+prints, from a chat of a project, a header and one line for each chat below the caller (the caller left out, a parent before its children, siblings by address), eight fields separated by tabs: address, role, parent, state (the record's word, or closed for a chat no pane runs), seconds since the chat's last event (- when closed), session id, title, doing; a worker gets the header alone; exit 0, 1 for a pane that is no chat of a project, 3 outside tmux
+
+Tool: `tagents_tree`
+
+Usage: `tagents tree`
+
+This verb takes no flags.
+
 ### --label
 
 names an agent on the dashboard; K is its session id or pane id, and an empty NAME clears the name back to the window title

@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "tagents",
-  "version": "0.21.4",
+  "version": "0.22.0",
   "description": "The tagents contract for Claude Code: every tagents-core verb and flag, every MCP tool schema and the public TypeScript API of the packages, regenerated from the code on every change, plus the tagents tool server. The okb plugin, which carries the knowledge base, comes with it.",
   "author": {
     "name": "Aliaksandr Skuratovich"
@@ -21,6 +21,6 @@
     }
   },
   "metadata": {
-    "digest": "sha256:63e63fe051d88a2f8c2256a7e71e02abb2d914fa6cfc2cb76c62d9e98fcf9059"
+    "digest": "sha256:9012dd5d2afbcd375579a4ea27faded32c2728d86a835036bc56ec95514f1553"
   }
 }
