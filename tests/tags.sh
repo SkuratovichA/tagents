@@ -323,7 +323,7 @@ t "5. the plugin's SessionStart hook"
 # ---------------------------------------------------------------------------
 ph() {  # <payload> [env assignments...]
   local p=$1; shift
-  printf '%s' "$p" | env -u CLAUDE_CODE_ENTRYPOINT -u TMUX_PANE "$@" sh "$PHOOK"
+  printf '%s' "$p" | env -u CLAUDE_CODE_ENTRYPOINT -u TMUX_PANE -u TA_ROLE -u TA_PROJECT -u TA_ADDR -u TA_PARENT -u TA_STATE_DIR "$@" sh "$PHOOK"
 }
 PAY='{"session_id":"abc-123","hook_event_name":"SessionStart","source":"startup"}'
 WANT="tagents: this session's id is abc-123. Tag it with the tagents plugin's tool tagents_tags_add (k: that id, tags: words separated by spaces, such as a ticket key, the repository or a topic) as soon as you know what the session is about, and again when the work moves on, so the owner can find it by typing a tag into the dashboard's search. A session keeps at most 10 tags: tagents_tags reads them and tagents_tags_set replaces the list."
@@ -344,6 +344,37 @@ ok "hooks.json registers it for SessionStart with no matcher" \
    'SessionStart|sh "${CLAUDE_PLUGIN_ROOT}/hooks/plugin/session-start.sh"|null' \
    "$(jq -r '.hooks | to_entries[] | .key + "|" + .value[0].hooks[0].command + "|" + (.value[0].matcher | tostring)' "$HERE/../hooks/hooks.json")"
 ok "...and registers nothing else" 1 "$(jq '.hooks | length' "$HERE/../hooks/hooks.json")"
+# The role note: one more paragraph when TA_ROLE says the chat belongs to a project. The values are printed as given.
+TREE_SENT='`tagents tree` lists the chats you started and what each one is doing; after a resume, a /clear or a compaction, subscribe again to the idle notice of each one that is still working.'
+PST="$ROOT/pstate"; mkdir -p "$PST/briefs"
+printf '# brief\n' >"$PST/briefs/shop-sal-123.md"
+out=$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=main TA_PROJECT=shop TA_ADDR=shop)
+ok "P1 a main chat gets the old line, an empty line and the main paragraph" "$WANT
+
+tagents: you are the main chat of the project \`shop\`. Other sessions reach you at the address \`shop\`. Before you hand part of the work to another chat, load the skill \`tagents:project-chats\`. $TREE_SENT" "$out"
+out=$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=lead TA_PROJECT=shop TA_ADDR=shop-sal-123 TA_PARENT=shop TA_STATE_DIR="$PST")
+ok "P2 a lead with a brief copy gets its parent, address and the path" "$WANT
+
+tagents: you are a lead of the project \`shop\`, started by \`shop\`. Your address is \`shop-sal-123\`. Your brief is \`$PST/briefs/shop-sal-123.md\`: read it again if you no longer have it, and report to \`shop\` with SendMessage as its last section says. Before you start a worker, load the skill \`tagents:project-chats\`. $TREE_SENT" "$out"
+out=$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=lead TA_PROJECT=shop TA_ADDR=shop-nobrief TA_PARENT=shop TA_STATE_DIR="$PST")
+ok "P3 ...and with no brief copy there is no sentence about a brief" "$WANT
+
+tagents: you are a lead of the project \`shop\`, started by \`shop\`. Your address is \`shop-nobrief\`. Before you start a worker, load the skill \`tagents:project-chats\`. $TREE_SENT" "$out"
+out=$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=worker TA_PROJECT=shop TA_ADDR=shop-sal-123 TA_PARENT=shop TA_STATE_DIR="$PST"); rc=$?
+ok "P4 a worker gets the worker paragraph" "$WANT
+
+tagents: you are a worker of the project \`shop\`, started by \`shop\`. Your address is \`shop-sal-123\`. Your brief is \`$PST/briefs/shop-sal-123.md\`: read it again if you no longer have it, and report to \`shop\` with SendMessage as its last section says." "$out"
+ok "P4 ...exit 0, and no skill or tree in it" "0 0" "$rc $(printf '%s\n' "$out" | tail -n 1 | grep -c -e 'project-chats' -e 'tagents tree')"
+ok "P5 TA_ROLE unset: the output is the old line" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_PROJECT=shop TA_ADDR=shop)"
+ok "P5 ...TA_ROLE=boss too" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=boss TA_PROJECT=shop TA_ADDR=shop)"
+ok "P5 ...TA_ROLE empty too" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_ROLE= TA_PROJECT=shop TA_ADDR=shop)"
+ok "P6 a headless entrypoint prints no role" "" "$(ph "$PAY" TMUX_PANE=%3 CLAUDE_CODE_ENTRYPOINT=sdk-cli TA_ROLE=main TA_PROJECT=shop TA_ADDR=shop)"
+ok "P6 ...an empty TMUX_PANE too" "" "$(ph "$PAY" TMUX_PANE= TA_ROLE=main TA_PROJECT=shop TA_ADDR=shop)"
+EVILP='a`touch '"$ROOT"'/planted1`$(touch '"$ROOT"'/planted2)"q'
+out=$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=main TA_PROJECT="$EVILP" TA_ADDR="$EVILP")
+ok "P7 a project name with a backtick, a command substitution and a quote is printed as given" "$EVILP" "$(printf '%s\n' "$out" | sed -n '3s/^tagents: you are the main chat of the project `\(.*\)`\. Other sessions reach you at the address `\(.*\)`\. Before .*$/\1/p')"
+ok "P7 ...and runs nothing" "no no" "$([ -e "$ROOT/planted1" ] && echo yes || echo no) $([ -e "$ROOT/planted2" ] && echo yes || echo no)"
+ok "the hook is POSIX sh: sh -n passes" 0 "$(sh -n "$PHOOK" >/dev/null 2>&1; echo $?)"
 # install.sh wraps every hooks/*.sh into the user's hooks directory (its install_hooks loop), as a settings hook. The plugin's hook is registered by hooks/hooks.json and must not be wrapped there, so it lives in hooks/plugin/, which the glob does not reach: tests/install.sh pins that an install writes no wrapper for it.
 ok "the plugin's hook is in hooks/plugin/" 1 "$([ -f "$PHOOK" ] && echo 1 || echo 0)"
 
