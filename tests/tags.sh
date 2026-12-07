@@ -365,6 +365,10 @@ ok "P4 a worker gets the worker paragraph" "$WANT
 
 tagents: you are a worker of the project \`shop\`, started by \`shop\`. Your address is \`shop-sal-123\`. Your brief is \`$PST/briefs/shop-sal-123.md\`: read it again if you no longer have it, and report to \`shop\` with SendMessage as its last section says." "$out"
 ok "P4 ...exit 0, and no skill or tree in it" "0 0" "$rc $(printf '%s\n' "$out" | tail -n 1 | grep -c -e 'project-chats' -e 'tagents tree')"
+HOMEP="$ROOT/home-p"; mkdir -p "$HOMEP/.claude/agent-state/briefs"
+printf '# brief\n' >"$HOMEP/.claude/agent-state/briefs/shop-home.md"
+out=$(ph "$PAY" TMUX_PANE=%3 HOME="$HOMEP" TA_ROLE=lead TA_PROJECT=shop TA_ADDR=shop-home TA_PARENT=shop)
+ok "P8 with TA_STATE_DIR unset the lead's brief is under HOME/.claude/agent-state/briefs" "$HOMEP/.claude/agent-state/briefs/shop-home.md" "$(printf '%s\n' "$out" | sed -n '3s/.*Your brief is `\([^`]*\)`.*/\1/p')"
 ok "P5 TA_ROLE unset: the output is the old line" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_PROJECT=shop TA_ADDR=shop)"
 ok "P5 ...TA_ROLE=boss too" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_ROLE=boss TA_PROJECT=shop TA_ADDR=shop)"
 ok "P5 ...TA_ROLE empty too" "$WANT" "$(ph "$PAY" TMUX_PANE=%3 TA_ROLE= TA_PROJECT=shop TA_ADDR=shop)"

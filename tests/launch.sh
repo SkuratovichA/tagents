@@ -1167,7 +1167,7 @@ t "T1-T8. tagents tree: the chats below the caller"
 mkchat() {
   MK_PANE=$(tm new-window -d -t tatest-proj: -P -F '#{pane_id}' -c "$PERS" "$BIN/claude" 2>/dev/null)
   printf '%s\t%s\t%s\t%s\t\t%s\t%s\n' "$(( $(date +%s) - $4 ))" "$2" "$1" "$PERS" "$3" "$HOME/.claude-personal" >"$STATE/${MK_PANE#%}.tsv"
-  printf '%s\tshop\t%s\t%s\t%s\n' "$5" "$6" "$7" "$8" >"$STATE/tree/$1"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$5" "${MK_PROJECT:-shop}" "$6" "$7" "$8" >"$STATE/tree/$1"
 }
 tree_as() { local p=$1; shift; TMUX_PANE=$p run tree "$@"; }
 mkchat sid-shop-main working 'Bash ls' 5 main shop '' ''; TSM=$MK_PANE
@@ -1221,6 +1221,29 @@ ok "T8 tree starts no claude" "$n8" "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr 
 # the dashboard's refresher keeps dot-files of its own in the state directory (.counts.*, .refresher.*)
 ok "T8 ...and writes no file under the state directory" "" "$(find "$STATE" -type f ! -name '.*' -newer "$ROOT/t8.mark" | head -n 3)"
 
+# T9: the programs a run of tree starts do not grow with the chats below the caller. The shims count every start on one line of one file, and are on the PATH of the measured runs only.
+SHT="$ROOT/shim-t9"; CNT9="$ROOT/cnt-t9"; mkdir -p "$SHT"
+for prog in awk sed grep cat ls date tmux ps cut tr sort paste head tail jq wc; do
+  real=$(command -v "$prog") || continue
+  printf '#!/bin/sh\necho x >>"%s"\nexec "%s" "$@"\n' "$CNT9" "$real" >"$SHT/$prog"; chmod +x "$SHT/$prog"
+done
+starts9() { : >"$CNT9"; PATH="$SHT:$PATH" tree_as "$1" >/dev/null 2>&1; wc -l <"$CNT9" | tr -d ' '; }
+MK_PROJECT=crowd mkchat sid-crowd-main working 'Bash ls' 5 main crowd '' ''; TCM=$MK_PANE
+MK_PROJECT=crowd mkchat sid-crowd-1 working 'Bash ls' 5 worker crowd-one crowd 'one'
+sleep 1
+one9=$(starts9 "$TCM")
+for i in 2 3 4; do MK_PROJECT=crowd mkchat sid-crowd-$i working 'Bash ls' 5 worker crowd-n$i crowd "n$i"; done
+sleep 1
+four9=$(starts9 "$TCM")
+ok "T9 four chats below the caller: the same number of programs as one" "$one9" "$four9"
+ok "T9 ...and the shims did count something" 1 "$([ "${one9:-0}" -ge 1 ] && echo 1 || echo 0)"
+# T10: chats that name each other as parent, and one that names itself, are listed by nobody and do not hang the walk
+printf 'worker\tshop\tcyc-a\tcyc-b\ta\n' >"$STATE/tree/sid-cyc-a"
+printf 'worker\tshop\tcyc-b\tcyc-a\tb\n' >"$STATE/tree/sid-cyc-b"
+printf 'worker\tshop\tcyc-self\tcyc-self\tself\n' >"$STATE/tree/sid-cyc-self"
+tout=$(tree_as "$TSM" 2>/dev/null); trc=$?
+ok "T10 a cycle of parents and a chat that is its own parent: tree returns 0 and lists none of them" "0 0" "$trc $(printf '%s\n' "$tout" | /usr/bin/grep -c '^cyc-')"
+
 # ---------------------------------------------------------------------------
 t "W1-W3, F1. spawn warns when the account would hold a child's report; the lead's brief names tree"
 # ---------------------------------------------------------------------------
@@ -1256,6 +1279,19 @@ ok "W3 not JSON: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/n
 rm -f "$PTSET"
 wspawn w-nofile
 ok "W3 no file: silent, and the chat starts" "0 yes " "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+# W4, W5: the account of a project with no profile, and of one whose config_dir is blank, is the default account: HOME/.claude
+HOMEX="$ROOT/home-x"; mkdir -p "$HOMEX/.claude"
+printf '{"crossSessionInbound":"hold"}\n' >"$HOMEX/.claude/settings.json"
+printf '\n[claude.profiles.blank]\nconfig_dir = ""\n' >>"$CFG"
+for case4 in "w4-default:" "w5-blank:blank"; do
+  tag=${case4%%:*}; pf=${case4#*:}
+  awk -F"$TAB" -v OFS="$TAB" -v pf="$pf" '$1 == "app" { $4 = pf } { print }' "$PJF" >"$STATE3/projects.tsv"
+  clear_out
+  HOME="$HOMEX" TA_STATE_DIR="$STATE3" spawn_as "$SPM" --role worker --title "$tag" --brief "$SPSRC/worker.md" >"$OUT/w.out" 2>"$OUT/w.err"; wrc=$?
+  wf=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); wf=/dev/null; }
+  tm kill-pane -t "%$(basename "$wf" .out)" 2>/dev/null
+  ok "${tag%%-*} the warning names HOME/.claude/settings.json (${tag#*-})" "0 yes tagents: this account has crossSessionInbound set to \"hold\" in $HOMEX/.claude/settings.json: a message from the new chat is held for an approval and can expire, so its report will not arrive on its own" "$wrc $([ "$wf" != /dev/null ] && echo yes || echo no) $(cat "$OUT/w.err")"
+done
 has "F1 a lead's brief copy names tagents tree" '`tagents tree`' "$(cat "$BRIEFS/$LEADA.md")"
 hasnt "F1 ...a worker's does not" 'tagents tree' "$(cat "$BRIEFS/$WORKA.md")"
 
