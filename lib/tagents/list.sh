@@ -904,8 +904,9 @@ list() {
       # state, and anything that moves during a turn. Projects keep the place
       # their path puts them (field 1 is only open-or-closed, field 2 the path),
       # so answering a blocked agent no longer drags its project up the list and
-      # back down again. Inside a project a row sorts on how recently YOU typed
-      # into it — the newest conversation on top, an agent that is working
+      # back down again. Inside a project a row keeps the place of its window, by
+      # default, a child among its siblings too; with ctrl-o it sorts on how
+      # recently YOU typed into it — the newest conversation on top, an agent that is working
       # usually being the one you just sent something to — and that clock only
       # moves when you press enter, so two working agents cannot trade places
       # while they run. Closed agents keep to the bottom of their project, as
@@ -926,9 +927,9 @@ list() {
           # ...unless the parent was filtered out after all (its record aged
           # past the cutoff, or the same conversation is live elsewhere): then
           # there is no row to hang under and this is an ordinary one.
-          # The family is the row at the top of the chain, and the path (field 19) is what puts every row right after its own parent and before the next sibling: one fixed-width piece per level, the closed flag, the age and the pane number, so a sibling with children of its own stays in one block. A headless child has no pane number, and two of them fall to the whole line as they always did.
+          # The family is the row at the top of the chain, and the path (field 19) is what puts every row right after its own parent and before the next sibling: one fixed-width piece per level, the closed flag, the place and the pane number, so a sibling with children of its own stays in one block. The place is the one the family itself is put by: in window order the window number and pane index of an open row, so a lead you send a prompt to stays where it was among its siblings, and otherwise the age. A headless child has no pane number, and two of them fall to the whole line as they always did.
           for (t = i; rnest[t] && ridx[runder[t]] != "" && kid < 9; kid++) {
-            pth = sprintf("%d%010d%08d", rdead[t], (rage[t] > 0 ? rage[t] : 0), (substr(rp[t], 2) ~ /^[0-9]+$/) ? substr(rp[t], 2) + 0 : 0) pth
+            pth = sprintf("%d%010d%08d", rdead[t], ((byw && !rdead[t]) ? ordkey(rp[t]) : (rage[t] > 0 ? rage[t] : 0)), (substr(rp[t], 2) ~ /^[0-9]+$/) ? substr(rp[t], 2) + 0 : 0) pth
             t = ridx[runder[t]]
           }
           if (kid > 0) { fam = rp[t]; sd = rdead[t]; mn = rmain[t]; sa = (byw && !sd) ? ordkey(rp[t]) : rage[t] }

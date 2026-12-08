@@ -1584,6 +1584,28 @@ ok "N1 ...with the same tees" "  └─ |     └─ |        └─ " "$(tee_of
 rm -f "$WRSTATE/.order-recent"
 ok "N5b a plain group is as it was without the tree" "$NPLAIN_BEFORE" "$(plain prj)"
 
+t "N10 two leads under one main keep their window order when the higher one is typed into last"
+newsess tatest-sp6
+mkchat tatest-sp6 m6; N6M=$LASTPANE; N6MS=$LASTSID
+mkchat tatest-sp6 l6a; N6A=$LASTPANE; N6AS=$LASTSID
+mkchat tatest-sp6 l6b; N6B=$LASTPANE; N6BS=$LASTSID
+unlabel "$N6MS" "$N6AS" "$N6BS"
+mkdir -p "$WRSTATE/tree" "$WRSTATE/prompt"
+printf 'main\tprj6\tprj6\t\t\n' >"$WRSTATE/tree/$N6MS"
+printf 'lead\tprj6\tprj6-a\tprj6\tLead A\n' >"$WRSTATE/tree/$N6AS"
+printf 'lead\tprj6\tprj6-b\tprj6\tLead B\n' >"$WRSTATE/tree/$N6BS"
+# the lead in the higher window got the newest prompt, so the order of the last message puts it first
+printf '%s\n' "$(( $(date +%s) - 120 ))" >"$WRSTATE/prompt/${N6M#%}"
+printf '%s\n' "$(( $(date +%s) - 60 ))" >"$WRSTATE/prompt/${N6A#%}"
+printf '%s\n' "$(date +%s)" >"$WRSTATE/prompt/${N6B#%}"
+printf 'prj6\t%s\ttatest-sp6\t\n' "$REPO" >>"$PJF"; ring   # beside the project prj the next tests use
+ok "N10 main, then the leads in window order (the default)" "$N6M $N6A $N6B" "$(crows prj6)"
+touch "$WRSTATE/.order-recent"
+ok "N10 the order of the last message puts the lead typed into last first" "$N6M $N6B $N6A" "$(crows prj6)"
+rm -f "$WRSTATE/.order-recent"
+ok "N10 back in window order" "$N6M $N6A $N6B" "$(crows prj6)"
+grep -v '^prj6	' "$PJF" >"$PJF.tmp"; mv "$PJF.tmp" "$PJF"; tm kill-session -t =tatest-sp6; ring
+
 t "N2 a typed label on the lead wins over its title"
 printf '%s\t%s\n' "$NLS" "my own name" >>"$WRSTATE/labels.tsv"; ring
 has "N2 the label is the name" "my own name" "$(line_of "$NL")"
