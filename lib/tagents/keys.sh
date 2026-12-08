@@ -43,7 +43,8 @@ quit ctrl-q K_QUIT
 order ctrl-o K_ORDER
 dir ctrl-d K_DIR
 collapse ctrl-f K_COLLAPSE
-project + K_PROJECT"
+project + K_PROJECT
+lead ctrl-z K_LEAD"
 KEYS_RESOLVED=''
 KEY_NOTES=''
 KEY_TAKEN=' '
@@ -188,6 +189,8 @@ keys_table() {  # key<TAB>verb<TAB>what it does
 "$K_DIR${TAB}dir${TAB}the directory new agents of this session start in" \
 "$K_COLLAPSE${TAB}:collapse${TAB}the list as a narrow column, or wide again — in the cockpit" \
 "$K_PROJECT${TAB}project${TAB}new project: a directory, a name and a main chat in a session of its own" \
+"$K_LEAD${TAB}lead${TAB}new lead: a title and a brief, a lead under the main chat of this row's project" \
+"right-click${TAB}:none${TAB}a menu of what can be done to the row, each with its key" \
 "esc${TAB}:quit${TAB}in the popup, close it — from the list itself, not from here" |
     LC_ALL=C awk -F"$TAB" 'length($1) > 0'
 }

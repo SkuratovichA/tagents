@@ -445,6 +445,7 @@
 # THE SEATS OF THE PREVIOUS VERSION. It swapped chats into seats of an agents:1 window and left a placeholder pane in each chat's home window. On the first start after the upgrade tagents sends every docked chat home, closes the placeholders, removes the old options and focus hooks and asks tnotes to bring parked editors back (migrate_seats in lib/tagents/migrate.sh); a start with nothing left to clean changes nothing, and the state it leaves is one the previous version handles. An update lands under a running list, so until that start the old focus hooks still fire: --poke and --unpark, which they call, and --undock-pane and --undock-window, which the old kill bindings call, exit 0 and do nothing. A `bind-key x … --undock-pane` line in a tmux.conf then falls through to a plain kill-pane, and a `bind-key &` line with --undock-window to a plain kill-window: both can be deleted.
 #
 # Keys inside the dashboard:
+#   right-click        a menu of what can be done to the row, drawn at the row by tmux, each item labelled with its key (the verbs that fit the kind of row: a closed chat offers resume and forget, a dimmed window open, goto and close). In the prefix+a popup, which cannot show a menu, it opens the ? window. `tagents --act VERB PANE STATE SESSION DIR` runs any verb of the list by hand, `lead` included
 #   enter / dbl-click  select the agent's row: the viewport shows the chat's window with the chat's pane active. On a closed session: resume it, then select it. On a dimmed window row: select the window. On a group header: show that session's last-used window
 #   ctrl-s             join the agent's pane into the window on screen, beside its chat: two chats side by side, both live, either closable without touching the other. A closed row is resumed first. It only works at all because the dashboard turns off terminal flow control, where ctrl-s would otherwise be XOFF and freeze the pane's output
 #   ctrl-g             go to the agent where it lives: the terminal leaves the dashboard for the agent's session, window and pane. On a group header: that session's last-used window. It never resumes; on a closed row it only says so
@@ -455,6 +456,7 @@
 #   ctrl-r             name this agent; an empty name goes back to its title (F2 does the same, for keyboards that have an F-row; set TA_RENAME_KEY to move it somewhere else — or keys.rename in the config, like any other key here)
 #   ctrl-d             set the directory new agents of this session start in, and save it. The dialog takes a path (~ and relative names work), `.` for the directory of the row under the cursor, `-` to forget it, an empty line to cancel. With one saved, ctrl-n and ctrl-p on any row of that session start the agent exactly there, with no lift to the repository root; with none saved, or when it is gone from disk, they work as above. `tagents --new`, `--window`, ctrl-a and the MCP tools do not read it, and neither does a resumed chat. It is kept by session name (state dir, session-dirs.tsv), so a renamed session loses it. A row whose pane is gone, and a headless row, belong to no session and only say so
 #   +                  make a new PROJECT: pick a directory from the chats the list knows or type one, give it a name, and its main chat starts in a session of its own
+#   ctrl-z             start a new LEAD under the main chat of the row's project: a title and a one-line brief in a popup, then the same as `tagents spawn --role lead --title <title> --brief <file>` from the main chat's shell, in the project's home. Refused, with a note, on a row in no project and when the main chat is not running (enter on the project's row starts it). Also `--act lead`
 #   ctrl-u             break a joined chat out into a window of its own, in its home session (in the session it is in when that session is gone). On a chat that is not joined it only says so
 #   ctrl-x             kill this agent: hang up its Claude and close its pane,
 #                      and its window with it when that was the pane's window.
@@ -558,7 +560,7 @@ if [ "${1:-}" != -h ] && [ "${1:-}" != --help ]; then
   if [ "${1:-}" != --version ] && [ "${1:-}" != -V ]; then
     for ta_mod in core config accounts usage state names tags columns list \
                   timeline preview actions refresh sidebar follow migrate setup rows closed \
-                  resurrect launch projects keys cockpit dash; do
+                  resurrect launch projects keys cockpit menu dash; do
       if [ ! -r "$TA_LIB/$ta_mod.sh" ]; then
         echo "tagents: cannot load $TA_LIB/$ta_mod.sh" >&2
         echo "tagents: this is the entry point of a checkout, not a file to copy alone" >&2
@@ -618,6 +620,7 @@ case "${1:-}" in
   --ask-send)     ask_send "${2:-}" ;;
   --ask-dir)      ask_dir "${2:-}" "${3:-}" ;;
   --ask-project)  ask_project "${2:-}" ;;
+  --ask-lead)     ask_lead "${2:-}" ;;
   --ask-kill)     ask_kill "${2:-}" "${3:-}" ;;
   --ask-profile)  shift; ask_profile "$@" ;;
   # The two pickers ctrl-w and ? open, and the pieces they are built from: the
@@ -651,6 +654,10 @@ case "${1:-}" in
                   dash_header "${2:-80}" "${3:-open in dashboard}" \
                               "${4-${K_QUIT:+$K_QUIT quit}}" ;;
   --act)          shift; act "$@" ;;
+  # The right-click menu: --menu draws it for the row of the click, --menu-act is what an item runs.
+  --menu)         shift; menu_show "$@" ;;
+  --menu-act)     shift; menu_act "$@" ;;
+  --menu-argv)    shift; menu_argv "$@" ;;
   # Starting an agent from outside the list: a tmux binding, a shell, a script.
   # --detach, first, makes the window and leaves the screen alone: no dialog, nothing selected.
   --new)          shift; if [ "${1:-}" = --detach ]; then LAUNCH_DETACH=1; shift; fi

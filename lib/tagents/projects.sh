@@ -233,6 +233,52 @@ set_new_project() {  # <the row's directory>
   ask_project "${1:-}"
 }
 
+# The project of a row of the list and the pane of its main chat, as `project<TAB>pane`. A row in no project, and a project whose main chat is not running, are said on the status line and give status 1.
+lead_target() {  # <the row's pane>
+  local project mp
+  project=$(project_of_session "$(row_session "${1:-}")")
+  [ -n "$project" ] || { notice "tagents: that row is in no project"; return 1; }
+  mp=$(chat_table | P=$project LC_ALL=C awk -F"$TAB" 'BEGIN { p = ENVIRON["P"] } $1 == p && $3 == 1 && $6 == "main" { print $4; exit }')
+  [ -n "$mp" ] || { notice "tagents: the main chat of $project is not running — enter on the project row starts it"; return 1; }
+  printf '%s\t%s' "$project" "$mp"
+}
+
+# A lead under the project of the row, started the way `tagents spawn --role lead` is from the main chat's own shell: spawn finds its caller by $TMUX_PANE, so that is the main chat's pane here, and the lead starts in the project's home.
+lead_start() {  # <the row's pane> <title> <one-line brief>
+  local t project mp rec home brief out
+  t=$(lead_target "${1:-}") || return 1
+  project=${t%%$TAB*}; mp=${t#*$TAB}
+  [ -n "${3:-}" ] || { notice "tagents: a lead needs a brief"; return 1; }
+  rec=$(project_get "$project")
+  home=${rec%%$TAB*}
+  mkdir -p "$STATE_DIR" || return 1
+  brief=$(mktemp "$STATE_DIR/.lead-brief.XXXXXX") || return 1
+  printf '%s\n' "$3" >"$brief"
+  out=$(TMUX_PANE=$mp project_spawn --role lead --title "$2" --brief "$brief" --dir "$home")
+  rm -f "$brief"
+  [ -n "$out" ] || return 1
+  notice "tagents: started lead ${out%%$TAB*}"
+}
+
+# The dialog of the new lead key: a title and a one-line brief.
+ask_lead() {  # <the row's pane>
+  local title brief
+  printf '\033[1mnew lead in %s\033[0m\n' "$(lead_target "${1:-}" | cut -f1)"
+  # shellcheck disable=SC2162
+  IFS= read -e -t 300 -p 'title> ' title || return 0
+  [ -n "$title" ] || return 0
+  # shellcheck disable=SC2162
+  IFS= read -e -t 300 -p 'brief> ' brief || return 0
+  lead_start "${1:-}" "$title" "$brief"
+}
+
+# The key's entry: refused at once where there is no main chat to start under, else the dialog as a popup, inline when there is none.
+new_lead() {  # <the row's pane>
+  lead_target "${1:-}" >/dev/null || return 0
+  prompt 10 --ask-lead "${1:-}" && return 0
+  ask_lead "${1:-}"
+}
+
 # The part of an address a title makes: lowercase letters, digits and dashes, at most 24 characters, "chat" when nothing of the title is left.
 title_slug() {  # <title>
   local s

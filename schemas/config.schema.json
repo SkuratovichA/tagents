@@ -394,6 +394,13 @@
             "ctrl-f"
           ]
         },
+        "lead": {
+          "$ref": "#/$defs/key",
+          "description": "Start a new lead under the main chat of the row's project, asking a title and a one-line brief. Default ctrl-z.",
+          "examples": [
+            "ctrl-z"
+          ]
+        },
         "preview": {
           "$ref": "#/$defs/key",
           "description": "The preview in a window of its own. Default ctrl-v.",
