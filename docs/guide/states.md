@@ -4,17 +4,21 @@ Every row in the list is in one state, and the rows are in a fixed order that do
 
 ## The states
 
-| | state | meaning |
-|--|-------|---------|
-| `⚠` | **BLOCKED** | Claude asked something and cannot go on until you answer |
-| `✓` | **IDLE** | the turn ended; nothing is stuck, it is your move |
-| `●` | working | a prompt or a tool call is in flight |
-| `○` | new | the session just opened and has not been given anything yet |
-| `✗` | closed | no Claude process in that pane: `enter` resumes it, `ctrl-x` forgets it |
-| `●`… | headless | a session with no pane at all: same states, no pane to select |
-| `●`… | child | a headless session an agent started itself, drawn under that agent |
+A row carries no state glyph. The state is the colour of the row's tree connector (`├─`, `└─`, and the `▸` of the window on screen). In a flat list, which has no connector, the age cell carries it, and in a list narrower than 34 columns the title does.
 
-Claude Code also pings a notification after about a minute of silence, which says nothing beyond "your move". That is folded into IDLE rather than shown as its own state with its own message, so `⚠` stays a signal worth reacting to, including on the tmux window tab, which flags `blocked` panes only.
+| colour | state | meaning |
+|--------|-------|---------|
+| bold yellow | **BLOCKED** | Claude asked something and cannot go on until you answer |
+| cyan | **IDLE** | the turn ended; nothing is stuck, it is your move |
+| green | working | a prompt or a tool call is in flight |
+| grey | new | the session just opened and has not been given anything yet |
+| grey | closed | no Claude process in that pane: `enter` resumes it, `ctrl-x` forgets it |
+| as above | headless | a session with no pane at all: same states, no pane to select |
+| as above | child | a headless session an agent started itself, drawn under that agent |
+
+The header of a group counts only the blocked agents, as `⚠1`, and shows nothing when none is.
+
+Claude Code also pings a notification after about a minute of silence, which says nothing beyond "your move". That is folded into IDLE rather than shown as its own state with its own message, so blocked stays a signal worth reacting to, including on the tmux window tab, which flags `blocked` panes only.
 
 A permission prompt carries no name, so the hook cannot know who asked. When the main conversation has no call waiting and a subagent has one in flight, the row goes back to what it was (done, or working with the same detail) as soon as a subagent that had a call waiting goes on, which is how the hook sees that you answered. With several subagents waiting it goes back when all of them have gone on, and a long command of one of them keeps the warning until it ends. Parallel calls make this a guess: a call of the main conversation that runs beside a finished one is not seen, an `Agent` call of the main conversation that runs beside a `Bash` call waiting for your answer hides it (the `Agent` detail replaces the `Bash` one, so no call looks to be waiting), and an event of the asker's other call counts as going on. An older Claude Code that sends no call ids leaves no record of the calls of the turn, so a `Bash` of the main conversation waiting for permission looks the same, and a subagent's event clears its warning. While the main conversation has a call of its own waiting, such as a question or a permission, the warning stays until you answer that.
 
@@ -22,7 +26,7 @@ A permission prompt carries no name, so the hook cannot know who asked. When the
 
 A `claude -p` started by a daemon, a launchd job or a `nohup` has no tmux pane anywhere in its ancestry. It is listed all the same, in the group of the directory it was launched in, with `headless` where the location column names a pane for everybody else.
 
-It shows the ordinary states. Liveness is the pid of its claude process, recorded by the hook, rather than a pane, and the row dims and shows the `✗` glyph alone when that process is gone, without offering a resume it has nowhere to put.
+It shows the ordinary states. Liveness is the pid of its claude process, recorded by the hook, rather than a pane, and the row dims and its connector goes grey when that process is gone, without offering a resume it has nowhere to put.
 
 What you cannot do with one is anything that needs a pane: `enter`, `ctrl-s`, `ctrl-e` and `ctrl-r` refuse with a one-line notice. `ctrl-v` is the exception, and the reason to look at such a row at all: it follows `$TA_LOG` with a live `tail -f`, and the list's preview shows the tail of the same file. So export the two variables before starting one:
 
@@ -46,14 +50,14 @@ An agent that runs `claude -p` from its own Bash tool starts a separate conversa
 Such a session is listed **under** the agent that started it: one level deeper in the tree, and in that agent's group rather than in whatever scratch worktree it runs in. It shows `child` where the location column names a pane.
 
 ```
-▾ tagents  ~/git/tagents                      ●2
-  └─ ●   2:14  dashboard      …   1.0     Edit list.sh
-     └─ ●   0:41  the nightly sweep   …   child   ▸ Bash ls -la
+▾ tagents  ~/git/tagents
+  └─   2:14  dashboard      …   1.0     Edit list.sh
+     └─   0:41  the nightly sweep   …   child   ▸ Bash ls -la
 ```
 
 How a child behaves:
 
-- **Counting.** The `⑂` count on the parent counts it exactly as it counts a subagent, and a blocked child shows up in the group badges like any other row.
+- **Counting.** The `⑂` count on the parent counts it exactly as it counts a subagent, and a blocked child shows up in the group's `⚠` count like any other row.
 - **Naming.** It is named by `$TA_LABEL` where it has one of its own. A value it merely inherited names an ancestor rather than itself, so the hook drops it, and drops an inherited `$TA_LOG` with it, however many generations up the family the two came from. Otherwise it is named by the title the session gave itself, read out of its transcript.
 - **Preview.** A child rarely has a `$TA_LOG` of its own, so `ctrl-v` and the list's preview show the last turns of its transcript instead of a log tail, and the pane verbs refuse with a notice of their own.
 - **Resume.** It is never offered in the [closed-session](./closed-sessions) picker: resuming somebody else's conversation would start a second one on the same transcript with nobody to type at it.

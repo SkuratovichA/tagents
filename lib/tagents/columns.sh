@@ -29,11 +29,15 @@ COLS_FILE="$STATE_DIR/cols"
 # is the only place a toggleable column is named.
 COLS_TABLE="badge${TAB}the account indicator before the name
 ctx${TAB}the live context size
-cost${TAB}every figure in dollars — the column, the ⑂ share, the /5h total
+cost${TAB}every figure in dollars — the column, the /5h total
+sub${TAB}the ⑂ share of the money spent by subagents
 model${TAB}which model the session is set to
 acct${TAB}the account name, on the widest lists
 loc${TAB}which pane the agent is in
 detail${TAB}what the chat is doing: its last tool, its prompt or its question"
+
+# The columns that start hidden. A key here is hidden until the file says `+key`, which is how a default-hidden column is shown and survives a restart; TA_HIDE_COLS, being an explicit list, ignores the defaults.
+COLS_DEFAULT_HIDDEN="sub"
 
 # WITH NO usage.watch THERE IS NO MONEY TO SHOW, so cost is neither offered nor
 # drawn: it drops out of the picker and reads as hidden, while $STATE_DIR/cols
@@ -53,8 +57,11 @@ hidden_cols() {  # the effective hidden set, one key per line
     printf '%s' "$TA_HIDE_COLS" | tr ',' '\n' | LC_ALL=C awk 'NF { print $1 }'
     return 0
   fi
-  [ -e "$COLS_FILE" ] || return 0
-  LC_ALL=C awk 'NF { print $1 }' "$COLS_FILE" 2>/dev/null
+  # A `+key` line shows a column that is hidden by default; any other line hides one. The defaults are printed last, minus the ones shown.
+  LC_ALL=C awk -v dflt="$COLS_DEFAULT_HIDDEN" '
+    BEGIN { n = split(dflt, d, " "); for (i = 1; i <= n; i++) h[d[i]] = 1 }
+    NF { if (substr($1, 1, 1) == "+") delete h[substr($1, 2)]; else print $1 }
+    END { for (k in h) print k }' "$( [ -e "$COLS_FILE" ] && echo "$COLS_FILE" || echo /dev/null )" 2>/dev/null
 }
 
 # NOT `... | grep -q`: this script runs under pipefail and -q closes the pipe on
@@ -72,9 +79,13 @@ toggle_col() {  # <key> [fzf port of the list behind the picker]
   now=$(hidden_cols | grep -xF -- "$key")
   mkdir -p "$STATE_DIR" 2>/dev/null
   tmpf="$STATE_DIR/.cols.$$"
-  { [ -e "$COLS_FILE" ] && LC_ALL=C awk -v k="$key" 'NF && $1 != k { print $1 }' "$COLS_FILE"; } \
+  { [ -e "$COLS_FILE" ] && LC_ALL=C awk -v k="$key" 'NF && $1 != k && $1 != "+" k { print $1 }' "$COLS_FILE"; } \
     >"$tmpf" 2>/dev/null
-  [ -n "$now" ] || printf '%s\n' "$key" >>"$tmpf"
+  # What is written is the opposite of what is drawn now, in the form that survives a restart: a default-hidden column is shown by a `+key` line and hidden again by the absence of one.
+  case " $COLS_DEFAULT_HIDDEN " in
+    *" $key "*) [ -z "$now" ] || printf '+%s\n' "$key" >>"$tmpf" ;;
+    *)          [ -n "$now" ] || printf '%s\n' "$key" >>"$tmpf" ;;
+  esac
   mv -f "$tmpf" "$COLS_FILE" 2>/dev/null || rm -f "$tmpf"
   signal_ev   # the hidden columns are drawn, and the file is not a tmux event
   post_fzf "$port" "$(list_reload)"

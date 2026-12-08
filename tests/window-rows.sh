@@ -903,10 +903,34 @@ has "L13 the detail text starts with the subdirectory" "packages/client" "$(line
 h92=$(TA_COLS=92 lst | strip | grep '▾ tatest-l-work' | awk -F'\t' '{ print $2 }'); h91=$(TA_COLS=91 lst | strip | grep '▾ tatest-l-work' | awk -F'\t' '{ print $2 }')    # the text field only: the fifth field is a directory; captured first because a grep -q at the end of a pipe under pipefail answers no on SIGPIPE
 has "L15 the path is shown at 92 columns" "tagents-wr" "$h92"
 hasnt "L15 ...and not at 91" "tagents-wr" "$h91"
-newsess tatest-l-bdg; mkchat tatest-l-bdg e1; chatrec "$LASTPANE" sid-e1 blocked
-mkchat tatest-l-bdg e2; chatrec "$LASTPANE" sid-e2 done
-mkchat tatest-l-bdg e3; chatrec "$LASTPANE" sid-e3 working
-has "L15 badges in the order blocked, idle, working" "⚠1 ✓1 ●1" "$(lst | strip | grep '▾ tatest-l-bdg')"
+newsess tatest-l-bdg; mkchat tatest-l-bdg e1; QB=$LASTPANE; chatrec "$LASTPANE" sid-e1 blocked
+mkchat tatest-l-bdg e2; QD=$LASTPANE; chatrec "$LASTPANE" sid-e2 done
+mkchat tatest-l-bdg e3; QW=$LASTPANE; chatrec "$LASTPANE" sid-e3 working
+QH=$(lst | strip | grep '▾ tatest-l-bdg')
+has "L15 the header counts the blocked chat" "⚠1" "$QH"
+hasnt "L15 ...and not the idle one" "✓" "$QH"
+hasnt "L15 ...nor the working one" "●" "$QH"
+mkchat tatest-l-calm c1; chatrec "$LASTPANE" sid-c1 working
+ok "L15 a group with nothing blocked has no badge at all" "" "$(lst | strip | awk -F'\t' '/▾ tatest-l-calm/ { print $2 }' | grep -o '[⚠✓●○·✗][0-9]*')"
+
+t "L16 the state is the colour of the connector"
+ESC=$'\033'
+rawrow() { lst | awk -F'\t' -v k="$1" '$1 == k { print $2; exit }'; }    # the row with its colours
+QWR=$(rawrow "$QW"); QBR=$(rawrow "$QB"); QDR=$(rawrow "$QD")
+has "L16 a working row's connector is green" "${ESC}[32m└" "$QWR"
+has "L16 ...and its dash too" "${ESC}[32m─" "$QWR"
+has "L16 a blocked row's connector is bold yellow" "${ESC}[1;33m├" "$QBR"
+has "L16 an idle row's connector is cyan" "${ESC}[36m├" "$QDR"
+hasnt "L16 no state glyph starts a row: working" "●" "$QWR"
+hasnt "L16 ...blocked" "⚠" "$QBR"
+hasnt "L16 ...idle" "✓" "$QDR"
+FWR=$(TA_FLAT=1 rawrow "$QW"); FBR=$(TA_FLAT=1 rawrow "$QB")
+has "L16 flat mode has no connector: the age cell of a working row is green" "${ESC}[32m " "$FWR"
+has "L16 ...and a blocked row's is bold yellow" "${ESC}[1;33m " "$FBR"
+hasnt "L16 ...and still no glyph" "●" "$FWR"
+CWR=$(TA_COLS=30 rawrow "$QW")
+has "L16 compact: the title carries the colour" "${ESC}[32m" "$CWR"
+hasnt "L16 ...and no glyph" "●" "$CWR"
 to tatest-work
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -1628,7 +1652,7 @@ t "N4 the header counts the nested rows"
 mkchat tatest-sp1 nmain2; NM2=$LASTPANE; NM2S=$LASTSID; unlabel "$NM2S"
 printf 'main\tprj\tprj\t\t\n' >"$WRSTATE/tree/$NM2S"; ring
 NH=$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 prj") { print $2; exit }')
-has "N4 three chats are working: the lead, its sibling and the new main" "●3" "$NH"
+hasnt "N4 working chats are not counted in the header" "●" "$NH"
 
 t "N5b a four-field tree file is drawn as part 1 drew it, and the rest of the list is as it was"
 printf 'main\tprj\tprj\t\n' >"$WRSTATE/tree/$NM2S"; ring

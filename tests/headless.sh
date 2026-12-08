@@ -226,6 +226,9 @@ sleep 0.5
 
 run() { env TMUX="$SOCK,0,0" bash "$TA" "$@"; }
 plain() { LC_ALL=C sed 's/\x1b\[[0-9;]*m//g'; }
+rawrow() {  # <pane key> — the row's text with its colours, as the list draws it
+  TA_COLS=130 run --list | awk -F"$TAB" -v p="$1" '$1 == p && index($2, "▾") == 0 { print $2; exit }'
+}
 row_of() {  # <pane key> — the rendered row for it, colours stripped
   # Not the group header: it carries the pane key of its most urgent member too,
   # so matching on the key alone finds the header first (see counts(), which
@@ -782,8 +785,8 @@ hrec gone done "$DEADPID" "" iteration
 t "6. a live headless row shows what it is doing"
 # ---------------------------------------------------------------------------
 LIVEROW=$(row_of "%s-live")
-has "the state is the one the record says" "●" "$LIVEROW"
-hasnt "...and is the glyph alone, with no word beside it" "● working" "$LIVEROW"
+has "the state is the one the record says: a working row's connector is green" $'\033[32m├' "$(rawrow "%s-live")"
+hasnt "...and is the colour alone, with no glyph or word beside it" "●" "$LIVEROW"
 has "TA_LABEL is the name" "ticket-agent" "$LIVEROW"
 has "the location column says there is no pane" "headless" "$LIVEROW"
 has "the detail is the hook detail" "Bash ls" "$LIVEROW"
@@ -792,8 +795,8 @@ has "the detail is the hook detail" "Bash ls" "$LIVEROW"
 t "7. a headless row whose process is gone is closed, and not resumable"
 # ---------------------------------------------------------------------------
 DEADROW=$(row_of "%s-gone")
-has "a dead pid reads as closed" "✗" "$DEADROW"
-hasnt "...by the glyph alone, with no word beside it" "closed" "$DEADROW"
+has "a dead pid reads as closed: its connector is grey" $'\033[90m└' "$(rawrow "%s-gone")"
+hasnt "...by the colour alone, with no word beside it" "closed" "$DEADROW"
 has "and says why enter will not help" "nothing to resume" "$DEADROW"
 hasnt "...rather than offering a resume" "enter resumes it" "$DEADROW"
 ok "the closed one sorts below the live one" "%s-live" \
@@ -1117,8 +1120,8 @@ t "D7. a dead child says so, and does not linger for a day"
 # ---------------------------------------------------------------------------
 crec kidx done "$DEADPID" "" "$MUMK" sid-mum 0 "$REPO2" ""
 DROW=$(rowfor "%s-kidx")
-has "a dead pid reads as closed here too" "✗" "$DROW"
-hasnt "...by the glyph alone, with no word beside it" "closed" "$DROW"
+has "a dead pid reads as closed here too: its connector is grey" $'\033[90m└' "$(rawrow "%s-kidx")"
+hasnt "...by the colour alone, with no word beside it" "closed" "$DROW"
 has "and says why there is nothing to press" "child ended" "$DROW"
 hasnt "...rather than offering a resume" "enter resumes it" "$DROW"
 # An hour old: past SUB_TTL, nowhere near DEAD_TTL.

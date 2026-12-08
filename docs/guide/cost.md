@@ -3,8 +3,10 @@
 With cost on, each row shows what its session has spent and which model it is on, and the footer shows the month against your limit. `tusage` is the program behind it: it reads the transcripts Claude Code writes and prices them.
 
 ```
-├─ ⚠   2:14  api      142k  $38.3  fable5  %31  ⑂$6.94
+├─   2:14  api      142k  $38.3  fable5  %31  ⑂$6.94
 ```
+
+The `⑂$6.94` is the share of the money spent by subagents. It is the `sub` column of `ctrl-w`, which starts hidden.
 
 ## Switching it on
 
@@ -24,7 +26,7 @@ A figure prefixed with **`~` is an estimate**: `tusage` pricing the transcript. 
 
 The fallback is priced per request, **at the model that actually served it**, not at the model the session is on now. A session that starts on one tier and finishes on another, or that fans work out to subagents on a cheaper tier, is mispriced badly if you multiply its token total by a single rate.
 
-Subagent spend is included in the session total and also shown separately (`⑂`), because "why is this session expensive when I have barely typed into it" is usually answered by a workflow.
+Subagent spend is included in the session total and can also be shown separately (`⑂`, the `sub` column), because "why is this session expensive when I have barely typed into it" is usually answered by a workflow.
 
 `tagents --preview` and `tusage --session <id>` break a session down per subagent and per model, so a mid-session switch shows up as two priced rows.
 

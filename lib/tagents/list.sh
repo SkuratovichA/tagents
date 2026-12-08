@@ -343,8 +343,8 @@ list() {
     # What every column but the detail costs, at the widths fitcols has settled
     # on so far — asked while it is still deciding, and once more when it has.
     function fixedw() {
-      # 2 icon and its space, 6 age + 2, badge + 1, name + 1, then what is left
-      return 2 + 8 + (bdgw ? bdgw + 1 : 0) + namew + 1 \
+      # 6 age + 2, badge + 1, name + 1, then what is left
+      return 8 + (bdgw ? bdgw + 1 : 0) + namew + 1 \
              + (projw ? projw + 1 : 0) \
              + (ctxw ? ctxw + 1 : 0) + (burnw ? burnw + 1 : 0) \
              + (mdlw ? mdlw + 1 : 0) + (acctw ? acctw + 1 : 0) \
@@ -438,11 +438,11 @@ list() {
       # nothing is stuck, it is just your move — and the hook folds Claude Code
       # idle ping into the same state, since it says nothing "done" did not.
       prio["blocked"]=0; icon["blocked"]="⚠"; col["blocked"]="\033[1;33m"
-      prio["done"]   =1; icon["done"]   ="✓"; col["done"]   ="\033[36m"
-      prio["working"]=2; icon["working"]="●"; col["working"]="\033[32m"
-      prio["new"]    =3; icon["new"]    ="○"; col["new"]    ="\033[90m"
-      prio["?"]      =4; icon["?"]      ="·"; col["?"]      ="\033[90m"
-      prio["dead"]   =5; icon["dead"]   ="✗"; col["dead"]   ="\033[90m"
+      prio["done"]   =1; col["done"]   ="\033[36m"
+      prio["working"]=2; col["working"]="\033[32m"
+      prio["new"]    =3; col["new"]    ="\033[90m"
+      prio["?"]      =4; col["?"]      ="\033[90m"
+      prio["dead"]   =5; col["dead"]   ="\033[90m"
       norder = split("blocked done working new ? dead", ORD, " ")
     }
     $1=="P" { alive[$2]=1; loc[$2]=$3; title[$2]=$4; path[$2]=$5; pwin[$2]=$6; psb[$2]=$7 + 0; ppi[$2]=$8 + 0; next }
@@ -793,13 +793,13 @@ list() {
         # dropped still costs its N spaces. The text columns are padded with
         # ufit rather than %-*s, which pads by bytes: "·", "—" and a Cyrillic
         # session name are several bytes to the character.
-        # A compact row is the glyph and the title. fzf shows cols - 3 columns of a line, and the mark the END block puts in front takes one of them, as does the space after the glyph; a child is one column further in.
+        # A compact row is the title alone, drawn in the colour of its state: there is no tree connector to carry it. fzf shows cols - 3 columns of a line, and the mark the END block puts in front takes one of them; a child is one column further in.
         if (compact) {
-          rbody[i] = col[s] icon[s] R " " cfit(cnm[i], cols - 6 - rnest[i])
+          rbody[i] = col[s] cfit(cnm[i], cols - 4 - rnest[i]) R
           continue
         }
-        row = sprintf("%s%s%s", col[s], icon[s], R)
-        row = row sprintf(" %6s  ", cagt[i])
+        # The state is the colour of the tree connector, which the second awk draws and takes this colour from field 20; with no tree the age cell carries it.
+        row = grp ? sprintf("%6s  ", cagt[i]) : sprintf("%s%6s%s  ", col[s], cagt[i], R)
         # Immediately before the name, where the eye is already going.
         if (bdgw)  row = row DIM ufit(cbdg[i], bdgw) R " "
         # A hidden detail hides the whole cell, so a nested row pays its extra tee of three columns per level out of its name instead.
@@ -818,7 +818,7 @@ list() {
         # The subagent share of that money — the answer to "why is this session
         # expensive when I have barely typed into it".
         pre = cpre[i]; prew = uclen(pre)
-        if (cusub[i] > 0 && burnw) {
+        if (cusub[i] > 0 && burnw && !("sub" in hid)) {
           pre = pre sprintf("%s⑂%s%s ", DIM, cusubt[i], R)
           prew += uclen(cusubt[i]) + 2
         }
@@ -859,10 +859,8 @@ list() {
       }
       if (grp) {
         for (g in gtotal) {
-          badge = ""
-          for (i = 1; i <= norder; i++)
-            if (gcount[g SUBSEP ORD[i]])
-              badge = badge sprintf("%s%s%d%s ", col[ORD[i]], icon[ORD[i]], gcount[g SUBSEP ORD[i]], R)
+          # Only the agents that are waiting for an answer are counted here, and only when there are any: the other states are the colour of the rows.
+          badge = (gcount[g SUBSEP "blocked"] > 0) ? sprintf("%s%s%d%s ", col["blocked"], icon["blocked"], gcount[g SUBSEP "blocked"], R) : ""
           # A project with nothing running is dimmed and sinks below every
           # project that still has a live agent, so the closed ones read as
           # their own section rather than being mixed in.
@@ -935,14 +933,14 @@ list() {
           if (kid > 0) { fam = rp[t]; sd = rdead[t]; mn = rmain[t]; sa = (byw && !sd) ? ordkey(rp[t]) : rage[t] }
         }
         # Without groups nothing keeps the sessions apart in window order, so the group goes in fields 2 and 15 as in tree mode and the sort keeps each session together, in the order of the names.
-        printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\n",
+        printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\n",
                (grp ? (rg[i] == "w:" ? 2 : (gmin[rg[i]] < prio["dead"] ? 0 : 1)) : rdead[i]),
                ((grp || (byw && !sd)) ? rg[i] : ""),
                (mn ? -1 : (sd ? 2 : 0)), sa, rp[i], rbody[i], rs[i], rsid[i], rr[i],
                fam, kid, rdead[i], rage[i],
                ((grp || (byw && !sd)) ? gnum(rg[i]) : 0),
                ((rp[i] in pwin && wshown[pwin[rp[i]]]) ? 1 : 0),
-               behind(rsid[i]), (rp[i] in pwin ? pwin[rp[i]] : ""), pth
+               behind(rsid[i]), (rp[i] in pwin ? pwin[rp[i]] : ""), pth, col[rs[i]]
       }
     }' |
     sort -t"$TAB" -k1,1n -k2,2 -k15,15n -k3,3n -k4,4n -k5,5n \
@@ -969,10 +967,12 @@ list() {
         return 1
       }
       # THE LINE OF ROW i, drawn with its window marked (sh = 1) or not (sh = 0): the two differ in the slot of the dash and in the bold of the body, and in nothing else, which is what lets the rows kept for a repaint be marked afresh without a list. The text a row is counted by (tee and body, see below) is left in TB.
-      function build(i, sh, last,   mk, b, tee, sfx, pre, k) {
+      function build(i, sh, last,   mk, b, tee, sfx, pre, k, cc) {
+        # The connector is drawn in the colour of the state of its row (field 20), and dim for a row that has none.
+        cc = (sc[i] != "") ? sc[i] : DIM
         if (kind[i] == 0)       mk = DIM "─" R
-        else                    mk = grp ? DIM "─" R : " "
-        if (depth[i] > 0) mk = DIM "─" R
+        else                    mk = grp ? cc "─" R : " "
+        if (depth[i] > 0) mk = cc "─" R
         # THE ROW OF THE WINDOW ON SCREEN is marked with a ▸ in the slot of the
         # dash, and the whole row turns bold: the cursor goes wherever the user
         # browses, so it cannot say which session is open. A header (field 16
@@ -982,7 +982,7 @@ list() {
         # gsub puts bold back after every reset inside the body.
         b = body[i]
         if (sh) {
-          mk = HOT "\342\226\270" R
+          mk = ((compact || sc[i] == "") ? HOT : sc[i]) "\342\226\270" R
           gsub(/\033\[0m/, "&\033[1m", b); b = "\033[1m" b R
         }
         if (compact && !sh) mk = " "
@@ -990,13 +990,13 @@ list() {
         if (compact)            tee = (kind[i] == 0) ? "" : mk substr("    ", 1, depth[i])
         else if (!grp)          tee = mk " "
         else if (kind[i] == 0)  tee = ""
-        else if (depth[i] == 0) tee = DIM "  " (last ? "└" : "├") R mk " "
+        else if (depth[i] == 0) tee = "  " cc (last ? "└" : "├") R mk " "
         # A deeper level carries the tee of every level above it beside it,
         # unless that level ended and there is nothing left to carry.
         else {
           pre = "  "
           for (k = 0; k < depth[i]; k++) pre = pre (lastd[k] ? "   " : "│  ")
-          tee = DIM pre (last ? "└" : "├") R mk " "
+          tee = DIM pre R cc (last ? "└" : "├") R mk " "
         }
         TB = tee b
         # THE TAGS AND THE PULL REQUEST NUMBERS RIDE BEHIND THE ROW (the text of behind() above), pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line. Added here and not to body[], so the width measured above is the row as it was.
@@ -1005,7 +1005,7 @@ list() {
         return pane[i] "\t" tee b sfx "\t" state[i] "\t" sid[i] "\t" dir[i]
       }
       { g[NR]=$2; kind[NR]=$3; pane[NR]=$6; body[NR]=$7; state[NR]=$8; sid[NR]=$9
-        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; behind[NR]=$17; wid[NR]=$18 }
+        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; behind[NR]=$17; wid[NR]=$18; sc[NR]=$20 }
       END {
         # A kept file exists after every load, empty when there are no rows, so no list of an earlier time is left in it.
         if (keepto != "") printf "" > keepto
