@@ -5,12 +5,21 @@
 # Part of ./tagents; the menu is what a right click on a row of the list opens.
 
 # What the row is, for the verbs it can take. The order is act()'s own: a pane without a window, a project without a session, a header of a session, a window without a chat, a closed chat, a live one.
-menu_kind() {  # <pane> <state> <line>
+menu_kind() {  # <pane> <state> <line> <session id>
   case ${1:-} in
     %s-*) printf headless; return ;;
     p:*) printf project; return ;;
   esac
-  case ${3:-} in *▾*) printf group; return ;; esac
+  # The header of a project stands for its main chat, and its key and session id are that chat's: it is the chat's menu, a closed one's when the chat is closed. Any other header is a group.
+  case ${3:-} in
+    *▾*)
+      if [ "${1:-}" = "${1#@}" ] && tree_read "${4:-}" && [ "$TR_ROLE" = main ] && [ -n "$(project_of_session "$(row_session "${1:-}")")" ]; then
+        [ "${2:-}" = dead ] && printf mainclosed || printf main
+      else
+        printf group
+      fi
+      return ;;
+  esac
   case ${1:-} in @*) printf window; return ;; esac
   [ "${2:-}" = dead ] && printf closed || printf live
 }
@@ -24,6 +33,8 @@ menu_items() {  # <kind> <1 when the row is in a project>
     project) echo "open=start the main chat|-|project|-|kill=forget project" ;;
     window) echo "open|goto|-|kill=close window" ;;
     group) echo "open|goto|-|new|pick$lead|shell|dir|project" ;;
+    main) echo "open|beside|goto|send|rename|undock|preview|-|new|pick|lead|shell|dir|project|-|kill" ;;
+    mainclosed) echo "open=resume|beside=resume beside|-|lead|-|kill=forget" ;;
     closed) echo "open=resume|beside=resume beside|-|kill=forget" ;;
     *) echo "open|beside|goto|send|rename|undock|preview|-|new|pick$lead|shell|dir|project|-|kill" ;;
   esac
@@ -62,11 +73,11 @@ menu_dq() {
 menu_argv() {  # <port> <list pane> <pane> <state> <sid> <dir> <line>
   local port=${1:-} lp=${2:-} pane=${3:-} state=${4:-} sid=${5:-} dir=${6:-} line=${7:-}
   local kind inproj=0 spec tok verb label var key w=0 hdr='' toks
-  kind=$(menu_kind "$pane" "$state" "$line")
+  kind=$(menu_kind "$pane" "$state" "$line" "$sid")
   case $kind in group|live)
     [ -n "$(project_of_session "$(row_session "$pane")")" ] && inproj=1 ;;
   esac
-  [ "$kind" = group ] && hdr='▾'
+  case $kind in group|main|mainclosed) hdr='▾' ;; esac
   resolve_keys
   spec="$(menu_items "$kind" "$inproj")|-|keys"
   IFS='|' read -r -a toks <<EOF2

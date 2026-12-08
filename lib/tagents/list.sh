@@ -151,6 +151,7 @@ list() {
           (grk == grank[g] && (cls < gtdead[g] || (cls == gtdead[g] && age < gtage[g])))) {
         ghave[g] = 1; grank[g] = grk; gtdead[g] = cls; gtage[g] = age
         gfirst[g] = key; gstate[g] = st; gsid[g] = sid; gdir[g] = dr
+        gmn[g] = (cls < 0) ? 1 : 0
       }
     }
     # The place of a pane in window order: window number, then pane index. A row with no window sorts after every window.
@@ -386,6 +387,12 @@ list() {
       for (q = p; (q in under) && d < 9; d++) q = under[q]
       return d
     }
+    # The row at the top of the chain a child hangs from.
+    function uptop(p,   q, d) {
+      q = p
+      for (d = 0; (q in under) && d < 9; d++) q = under[q]
+      return q
+    }
     function prow(p,   q) {
       q = ""
       if ((p in psid) && psid[p] != "" && (psid[p] in bysid)) q = bysid[psid[p]]
@@ -556,8 +563,9 @@ list() {
           dir = rdir[p]
         }
         kept[p] = 1
+        # The main chat of a project is not drawn as a row in the tree (its group header stands for it), so its name does not widen the column.
         l = uclen(nameof(p, (p in sid) ? sid[p] : "", dir)) + ((rmn[p] || rld[p]) ? 2 : 0)
-        if (l > maxnm) maxnm = l
+        if (l > maxnm && !(grp && rmn[p])) maxnm = l
       }
 
       # WHICH ROW OWNS A SESSION ID — over the rows that will be DRAWN, not over
@@ -672,6 +680,8 @@ list() {
         n++; rp[n] = p; rs[n] = s; rage[n] = age; rg[n] = grpkey; rr[n] = rootkey
         rdead[n] = (s == "dead") ? 1 : 0
         ridx[p] = n; rnest[n] = nest ? undepth(p) : 0; runder[n] = nest ? under[p] : ""
+        # THE MAIN CHAT IS THE HEADER, not a row, so everything that hangs under it is drawn one level up: rnest is how many rows are above a child, rdep how many tees it is drawn behind.
+        rdep[n] = rnest[n] - ((rnest[n] > 0 && rmn[uptop(p)]) ? 1 : 0)
         rsid[n] = (p in sid) ? sid[p] : ""
         # ...and the same prefix counts the live children hanging off this row:
         # a session that fanned work out through `claude -p` has it fanned out
@@ -744,6 +754,8 @@ list() {
         pw = pctof((sq in uwsub) ? uwsub[sq] : 0, an)
         cusubt[n] = (udsub > 0 && pw >= 0) ? pctfmt(pw) : money(udsub)
         cwhere[n] = where; cpre[n] = pre; cusub[n] = udsub; cdtl[n] = subp d
+        # The main chat is not drawn as a row in the tree, so it measures no column.
+        if (!rmain[n]) {
         if (cx > 0) mxctx = 1
         if (udtxt != "") mxcost = 1
         if (uclen(cmdl[n]) > mxmdl) mxmdl = uclen(cmdl[n])
@@ -757,6 +769,7 @@ list() {
         cwfull[n] = where
         if (uclen(gname(grpkey)) > mxproj) mxproj = uclen(gname(grpkey))
         if (uclen(pre subp d) > mxdet) mxdet = uclen(pre subp d)
+        }
 
         # The most urgent state in the project, which is what decides whether
         # its header is bold and whether the whole project sinks to the closed
@@ -795,7 +808,7 @@ list() {
         # session name are several bytes to the character.
         # A compact row is the title alone, drawn in the colour of its state: there is no tree connector to carry it. fzf shows cols - 3 columns of a line, and the mark the END block puts in front takes one of them; a child is one column further in.
         if (compact) {
-          rbody[i] = col[s] cfit(cnm[i], cols - 4 - rnest[i]) R
+          rbody[i] = col[s] cfit(cnm[i], cols - 4 - rdep[i]) R
           continue
         }
         # The state is the colour of the tree connector, which the second awk draws and takes this colour from field 20; with no tree the age cell carries it.
@@ -804,7 +817,7 @@ list() {
         if (bdgw)  row = row DIM ufit(cbdg[i], bdgw) R " "
         # A hidden detail hides the whole cell, so a nested row pays its extra tee of three columns per level out of its name instead.
         nw = namew
-        if (dethid) { nw = namew - 3 * rnest[i]; if (nw < 1) nw = 1 }
+        if (dethid) { nw = namew - 3 * rdep[i]; if (nw < 1) nw = 1 }
         row = row ufit(cnm[i], nw)
         # Flat mode only: in the tree the group header above the row says this.
         if (projw) row = row " " DIM ufit(gname(rg[i]), projw) R
@@ -827,7 +840,7 @@ list() {
         # would move every column of every row on screen. So the three columns
         # the second level costs come off this row and no other, and so do the
         # columns the subagent prefix takes in front of the detail.
-        dw = detw - 3 * rnest[i]
+        dw = detw - 3 * rdep[i]
         if (dw < 0) dw = 0
         if (dethid) { rbody[i] = row; continue }
         if (dw) {
@@ -878,12 +891,17 @@ list() {
           if (gbs != "" && cols >= 60 && !("cost" in hid))
             gbt = sprintf("%s%s/5h%s", DIM, gbs, R)
           # Compact: the marker and the fitted name and nothing after it, not even the two spaces the format keeps before the badges.
-          if (compact) hdr = sprintf("%s▾ %s%s", (gmin[g] < prio["dead"] ? BOLD : DIM), cfit(gname(g), cols - 5), R)
-          else hdr = sprintf("%s▾ %s%s%s  %s%s",
-                        (gmin[g] < prio["dead"] ? BOLD : DIM), gname(g), R, gpath, badge, gbt)
-          printf "%d\t%s\t0\t0\t0\t%s\t%s\t%s\t%s\t%s\t0\t0\t0\t0\t%d\n",
+          # THE HEADER OF A PROJECT STANDS FOR ITS MAIN CHAT, which is not a row of its own: the triangle is drawn in the colour of the state of that chat, as the connector of a row is, and the window of the chat on screen marks the header (the second awk draws that, from fields 16, 18 and 20).
+          hm = (grp && g != "w:" && gmn[g] && (gstate[g] in col))
+          hl = (gmin[g] < prio["dead"] ? BOLD : DIM)
+          hx = hm ? sprintf("%s▾%s%s", col[gstate[g]], R, hl) : (hl "▾")
+          if (compact) hdr = sprintf("%s %s%s", hx, cfit(gname(g), cols - 5), R)
+          else hdr = sprintf("%s %s%s%s  %s%s", hx, gname(g), R, gpath, badge, gbt)
+          hw = hm ? pwin[gfirst[g]] : ""
+          printf "%d\t%s\t0\t0\t0\t%s\t%s\t%s\t%s\t%s\t0\t0\t0\t0\t%d\t%d\t\t%s\t\t%s\t%d\n",
                  (g == "w:" ? 2 : (gmin[g] < prio["dead"] ? 0 : 1)), g, gfirst[g], hdr,
-                 gstate[g], gsid[g], gdir[g], (grp ? gnum(g) : 0)
+                 gstate[g], gsid[g], gdir[g], (grp ? gnum(g) : 0),
+                 ((hm && hw != "" && wshown[hw]) ? 1 : 0), hw, (hm ? col[gstate[g]] : ""), hm
         }
       }
       # A PROJECT WHOSE SESSION IS GONE keeps one dim header, keyed p:<name>; enter brings its main chat back and the kill key forgets it. Not in flat mode, which has no headers.
@@ -919,6 +937,8 @@ list() {
       # deterministic tiebreak), then parent before children, then each child by
       # its own closed flag and its own age.
       for (i = 1; i <= n; i++) {
+        # The main chat of a project is the header and has no row.
+        if (rmain[i]) continue
         fam = rp[i]; kid = 0; sd = rdead[i]; sa = rage[i]; mn = rmain[i]; pth = ""
         if (byw && !sd) sa = ordkey(rp[i])
         if (rnest[i]) {
@@ -930,7 +950,7 @@ list() {
             pth = sprintf("%d%010d%08d", rdead[t], ((byw && !rdead[t]) ? ordkey(rp[t]) : (rage[t] > 0 ? rage[t] : 0)), (substr(rp[t], 2) ~ /^[0-9]+$/) ? substr(rp[t], 2) + 0 : 0) pth
             t = ridx[runder[t]]
           }
-          if (kid > 0) { fam = rp[t]; sd = rdead[t]; mn = rmain[t]; sa = (byw && !sd) ? ordkey(rp[t]) : rage[t] }
+          if (kid > 0) { fam = rp[t]; sd = rdead[t]; mn = rmain[t]; sa = (byw && !sd) ? ordkey(rp[t]) : rage[t]; if (rmain[t]) kid-- }
         }
         # Without groups nothing keeps the sessions apart in window order, so the group goes in fields 2 and 15 as in tree mode and the sort keeps each session together, in the order of the names.
         printf "%d\t%s\t1\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\n",
@@ -981,7 +1001,11 @@ list() {
         # no column moves and the tally below still counts the same rows. The
         # gsub puts bold back after every reset inside the body.
         b = body[i]
-        if (sh) {
+        if (sh && kind[i] == 0) {
+          # THE HEADER OF A PROJECT stands for its main chat: the triangle turns into the mark, in the same colour, and the line is bold. The header has no slot of a dash, so nothing else moves. The invisible tail keeps the triangle in the text of the line, which is how a header is told from a row.
+          sub("\342\226\276", sc[i] "\342\226\270" R, b)
+          gsub(/\033\[0m/, "&\033[1m", b); b = "\033[1m" b R
+        } else if (sh) {
           mk = ((compact || sc[i] == "") ? HOT : sc[i]) "\342\226\270" R
           gsub(/\033\[0m/, "&\033[1m", b); b = "\033[1m" b R
         }
@@ -1001,27 +1025,29 @@ list() {
         TB = tee b
         # THE TAGS AND THE PULL REQUEST NUMBERS RIDE BEHIND THE ROW (the text of behind() above), pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line. Added here and not to body[], so the width measured above is the row as it was.
         sfx = ""
-        if (behind[i] != "") sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") behind[i]
+        if (sh && kind[i] == 0) sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") "\342\226\276"
+        else if (behind[i] != "") sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") behind[i]
         return pane[i] "\t" tee b sfx "\t" state[i] "\t" sid[i] "\t" dir[i]
       }
       { g[NR]=$2; kind[NR]=$3; pane[NR]=$6; body[NR]=$7; state[NR]=$8; sid[NR]=$9
-        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; behind[NR]=$17; wid[NR]=$18; sc[NR]=$20 }
+        dir[NR]=$10; depth[NR]=$12+0; shown[NR]=$16+0; behind[NR]=$17; wid[NR]=$18; sc[NR]=$20; hm[NR]=$21+0 }
       END {
         # A kept file exists after every load, empty when there are no rows, so no list of an earlier time is left in it.
         if (keepto != "") printf "" > keepto
         for (i = 1; i <= NR; i++) {
           last = lastat(i)
           lastd[depth[i]] = last
-          line = build(i, (kind[i] == 1 && shown[i]), last)
+          line = build(i, ((kind[i] == 1 || hm[i]) && shown[i]), last)
           # THE STATUS BAR COUNTS WHAT IS PRINTED HERE, in the one place that has
           # it. A group header carries the state of its most urgent member, so
           # counting every row showed a single blocked agent twice; the header is
           # the row with the marker (UTF-8 for it below) in what is drawn.
-          if (index(TB, "\342\226\276") == 0) tn[state[i]]++
+          # A header that stands for a main chat is that chat, counted once; any other header is not a row.
+          if (kind[i] == 0 ? hm[i] : index(TB, "\342\226\276") == 0) tn[state[i]]++
           if (!tallyonly) print line
           # THE ROWS KEPT FOR A REPAINT: the window of the row, whether it can carry the mark (a chat or a window row of a window that exists), the row without the mark and the row with it. Anything else is the same line twice.
           if (keepto != "") {
-            can = (kind[i] == 1 && wid[i] != "")
+            can = ((kind[i] == 1 || hm[i]) && wid[i] != "")
             print wid[i] USC (can ? 1 : 0) USC (can ? build(i, 0, last) : line) USC (can ? build(i, 1, last) : line) > keepto
           }
         }

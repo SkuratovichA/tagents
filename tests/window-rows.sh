@@ -1492,7 +1492,14 @@ to tatest-work; tm kill-session -t =tatest-sd1; tm kill-session -t "=$S2"; tm ki
 rm -f "$WRSTATE"/"${PSD#%}".tsv "$WRSTATE"/"${P2#%}".tsv "$WRSTATE"/"${PX#%}".tsv "$WRSTATE"/"${POWN#%}".tsv
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-t "PL1 a project's group: the name heads it, the main chat is the first row with a diamond, in both orders"
+HDRCOL() { lst | awk -F'\t' -v k="$1" 'index($2, "\342\226\276") > 0 || index($2, "\342\226\270") > 0 { if ($1 == k) { print $2; exit } }'; }   # the raw text of the header whose key is k
+# A chat of a project is named by its title unless somebody typed a label, so the labels chatrec gives are taken off.
+unlabel() { local s; for s in "$@"; do grep -v "^$s$TAB" "$WRSTATE/labels.tsv" >"$WRSTATE/labels.tmp"; mv "$WRSTATE/labels.tmp" "$WRSTATE/labels.tsv"; done; }
+crows() { rows_of "$1" | tr ' ' '\n' | /usr/bin/grep '^%' | paste -sd' ' -; }   # the chats of a group, in list order, without its window rows
+# the tee of a row: everything before its first character of text
+tee_of() { lst | strip | awk -F'\t' -v k="$1" '$1 == k && index($2, "\342\226\276") == 0 { print $2; exit }' | sed -E 's/^([ │]*[├└]─ ).*$/\1/'; }
+
+t "PL1 a project's group: the name heads it, its main chat has no row of its own and the header stands for it, in both orders"
 PJF="$WRSTATE/projects.tsv"; rm -f "$PJF"
 plain() {  # <group> — the list with one group left out: a header and its rows, to compare what is not the project
   lst | awk -F'\t' -v g="$1" '{ t = $2; gsub(/\033\[[0-9;]*m/, "", t)
@@ -1510,12 +1517,13 @@ PLAIN_BEFORE=$(plain tatest-pl1)
 printf 'pl1\t%s\ttatest-pl1\t\n' "$REPO" >"$PJF"; ring
 has "PL1 the header reads the project's name" "pl1" "$(hdrs)"
 hasnt "PL1 ...and not the session's" "tatest-pl1" "$(hdrs)"
-ok "PL1 the main chat is the first row" "$PLM" "$(rows_of pl1 | awk '{ print $1 }')"
-has "PL1 ...and carries the diamond" "◆" "$(line_of "$PLM")"
-hasnt "PL1 ...which no other row has" "◆" "$(line_of "$PLO")"
+ok "PL1 the main chat has no row of its own" "$PLO" "$(crows pl1)"
+ok "PL1 ...so no line of the list carries its diamond" "" "$(lst | strip | grep -o '◆')"
+PLT=$(tee_of "$PLO")
+ok "PL1 ...and the other chat is the one row, at depth 0" "yes" "$([[ $PLT == "  "[├└]* ]] && echo yes || echo no)"
 ok "PL1 enter on the header is the main chat" "$PLM" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 pl1") { print $1; exit }')"
 touch "$WRSTATE/.order-recent"
-ok "PL1 the main chat is first in the recent order too" "$PLM" "$(rows_of pl1 | awk '{ print $1 }')"
+ok "PL1 the main chat has no row in the recent order either" "$PLO" "$(crows pl1)"
 ok "PL1 ...and the header stands in for it" "$PLM" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 pl1") { print $1; exit }')"
 rm -f "$WRSTATE/.order-recent"
 ok "PL2 no change elsewhere: the rest of the list is byte for byte as without the file" "$PLAIN_BEFORE" "$(plain pl1)"
@@ -1573,12 +1581,7 @@ tm kill-session -t =tatest-pl6 2>/dev/null; tm kill-session -t =tatest-pl5 2>/de
 rm -f "$PJF"
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-t "N1 main, a lead and its worker: three rows, the diamonds, the indentation, the titles, in both orders"
-# A chat of a project is named by its title unless somebody typed a label, so the labels chatrec gives are taken off.
-unlabel() { local s; for s in "$@"; do grep -v "^$s$TAB" "$WRSTATE/labels.tsv" >"$WRSTATE/labels.tmp"; mv "$WRSTATE/labels.tmp" "$WRSTATE/labels.tsv"; done; }
-crows() { rows_of "$1" | tr ' ' '\n' | /usr/bin/grep '^%' | paste -sd' ' -; }   # the chats of a group, in list order, without its window rows
-# the tee of a row: everything before its first character of text
-tee_of() { lst | strip | awk -F'\t' -v k="$1" '$1 == k && index($2, "\342\226\276") == 0 { print $2; exit }' | sed -E 's/^([ │]*[├└]─ ).*$/\1/'; }
+t "N1 main, a lead and its worker: two rows under the header of main, the diamond, the indentation, the titles, in both orders"
 newsess tatest-sp1; NWIN0=$LASTWIN
 mkchat tatest-sp1 nmain; NM=$LASTPANE; NMS=$LASTSID
 mkchat tatest-sp1 nlead; NL=$LASTPANE; NLS=$LASTSID
@@ -1591,20 +1594,19 @@ printf 'main\tprj\tprj\t\t\n' >"$WRSTATE/tree/$NMS"
 printf 'lead\tprj\tprj-sal-123\tprj\tSAL-123 report editing\n' >"$WRSTATE/tree/$NLS"
 printf 'worker\tprj\tprj-sal-123-fix-the-toolbar\tprj-sal-123\tFix the toolbar\n' >"$WRSTATE/tree/$NWS"
 printf 'prj\t%s\ttatest-sp1\t\n' "$REPO" >"$PJF"; ring
-ok "N1 the rows are main, the lead, the worker" "$NM $NL $NW" "$(crows prj)"
-has "N1 the main chat carries the filled diamond" "◆" "$(line_of "$NM")"
+ok "N1 the rows are the lead and the worker, main is the header" "$NL $NW" "$(crows prj)"
+ok "N1 the filled diamond is drawn nowhere" "" "$(lst | strip | grep -o '◆')"
 has "N1 the lead carries the empty one" "◇" "$(line_of "$NL")"
 hasnt "N1 ...and not the filled" "◆" "$(line_of "$NL")"
 hasnt "N1 the worker carries neither" "◇" "$(line_of "$NW")"
 hasnt "N1 ...nor the other" "◆" "$(line_of "$NW")"
-ok "N1 main is a row of the group" "  └─ " "$(tee_of "$NM")"
-ok "N1 the lead hangs under main" "     └─ " "$(tee_of "$NL")"
-ok "N1 the worker hangs under the lead" "        └─ " "$(tee_of "$NW")"
+ok "N1 the lead is at depth 0, straight under the header" "  └─ " "$(tee_of "$NL")"
+ok "N1 the worker hangs under the lead, at depth 1" "     └─ " "$(tee_of "$NW")"
 has "N1 the lead is named by its title" "SAL-123 report editing" "$(line_of "$NL")"
 has "N1 the worker is named by its title" "Fix the toolbar" "$(line_of "$NW")"
 touch "$WRSTATE/.order-recent"
-ok "N1 the same three rows in the recent order" "$NM $NL $NW" "$(crows prj)"
-ok "N1 ...with the same tees" "  └─ |     └─ |        └─ " "$(tee_of "$NM")|$(tee_of "$NL")|$(tee_of "$NW")"
+ok "N1 the same two rows in the recent order" "$NL $NW" "$(crows prj)"
+ok "N1 ...with the same tees" "  └─ |     └─ " "$(tee_of "$NL")|$(tee_of "$NW")"
 rm -f "$WRSTATE/.order-recent"
 ok "N5b a plain group is as it was without the tree" "$NPLAIN_BEFORE" "$(plain prj)"
 
@@ -1623,11 +1625,11 @@ printf '%s\n' "$(( $(date +%s) - 120 ))" >"$WRSTATE/prompt/${N6M#%}"
 printf '%s\n' "$(( $(date +%s) - 60 ))" >"$WRSTATE/prompt/${N6A#%}"
 printf '%s\n' "$(date +%s)" >"$WRSTATE/prompt/${N6B#%}"
 printf 'prj6\t%s\ttatest-sp6\t\n' "$REPO" >>"$PJF"; ring   # beside the project prj the next tests use
-ok "N10 main, then the leads in window order (the default)" "$N6M $N6A $N6B" "$(crows prj6)"
+ok "N10 the leads in window order (the default), at depth 0 under the header" "$N6A $N6B" "$(crows prj6)"
 touch "$WRSTATE/.order-recent"
-ok "N10 the order of the last message puts the lead typed into last first" "$N6M $N6B $N6A" "$(crows prj6)"
+ok "N10 the order of the last message puts the lead typed into last first" "$N6B $N6A" "$(crows prj6)"
 rm -f "$WRSTATE/.order-recent"
-ok "N10 back in window order" "$N6M $N6A $N6B" "$(crows prj6)"
+ok "N10 back in window order" "$N6A $N6B" "$(crows prj6)"
 grep -v '^prj6	' "$PJF" >"$PJF.tmp"; mv "$PJF.tmp" "$PJF"; tm kill-session -t =tatest-sp6; ring
 
 t "N2 a typed label on the lead wins over its title"
@@ -1641,7 +1643,7 @@ t "N3 a parent that is not running: one level up, and a plain row with its mark 
 mkchat tatest-sp1 nlead2; NL2=$LASTPANE; NL2S=$LASTSID; unlabel "$NL2S"
 printf 'lead\tprj\tprj-second\tprj\tSecond branch\n' >"$WRSTATE/tree/$NL2S"; ring
 tm kill-pane -t "$NL"; ring
-ok "N3 the lead's pane gone: the worker is under main" "     └─ " "$(tee_of "$NW")"
+ok "N3 the lead's pane gone: the worker is under main, at depth 0" "yes" "$(tee_of "$NW" | grep -q '^  [├└]─ $' && echo yes || echo no)"
 ok "N3 ...in the group of the project" "prj" "$(grp_of "$NW")"
 tm kill-pane -t "$NM"; ring
 ok "N3 main's pane gone too: the other lead is a plain row of the group" "yes" "$(tee_of "$NL2" | grep -q '^  [├└]─ $' && echo yes || echo no)"
@@ -1656,8 +1658,8 @@ hasnt "N4 working chats are not counted in the header" "●" "$NH"
 
 t "N5b a four-field tree file is drawn as part 1 drew it, and the rest of the list is as it was"
 printf 'main\tprj\tprj\t\n' >"$WRSTATE/tree/$NM2S"; ring
-has "N5b the main chat still has its diamond" "◆" "$(line_of "$NM2")"
-ok "N5b ...and is the first chat of its group" "$NM2" "$(crows prj | awk '{ print $1 }')"
+ok "N5b the main chat has no row, the header stands for it" "" "$(line_of "$NM2")"
+ok "N5b ...and carries its key" "$NM2" "$(lst | strip | awk -F'\t' 'index($2, "\342\226\276 prj") { print $1; exit }')"
 
 t "N6 a headless child of a worker is still drawn under that worker"
 printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -1667,6 +1669,38 @@ ok "N6 the child follows the worker" "$NW %s-nkid" "$(crows prj | tr ' ' '\n' | 
 rm -f "$WRSTATE/s-nkid.tsv"
 tm kill-session -t =tatest-sp1 2>/dev/null
 rm -f "$PJF"; ring
+
+t "MH1 the header of a project carries its main chat: the state as the colour of the triangle, the mark of the window on screen, the count of the status bar"
+ESC=$(printf '\033'); TRI=$(printf '\342\226\276'); MKS=$(printf '\342\226\270')
+newsess tatest-mh; MHW0=$LASTWIN
+mkchat tatest-mh mhm; MHM=$LASTPANE; MHMS=$LASTSID; MHMW=$LASTWIN
+mkchat tatest-mh mhl; MHL=$LASTPANE; MHLS=$LASTSID
+mkchat tatest-mh mhw; MHK=$LASTPANE; MHKS=$LASTSID
+unlabel "$MHMS" "$MHLS" "$MHKS"
+tm kill-window -t "$MHW0"
+printf 'main\tmh\tmh\t\t\n' >"$WRSTATE/tree/$MHMS"
+printf 'lead\tmh\tmh-a\tmh\tLead\n' >"$WRSTATE/tree/$MHLS"
+printf 'worker\tmh\tmh-a-b\tmh-a\tWorker\n' >"$WRSTATE/tree/$MHKS"
+tm set -gu @tagents_viewport_window
+printf 'mh\t%s\ttatest-mh\t\n' "$REPO" >>"$PJF"; ring
+mhhdr() { lst | awk -F'\t' -v k="$MHM" 'index($2, "\342\226\276") > 0 && $1 == k { print $2; exit }'; }
+hdrstarts() { local h; h=$(mhhdr); [[ "$h" == "$1"* ]] && echo yes || echo no; }
+ok "MH1 no row for the main chat; the lead is at depth 0 and its worker at depth 1" "$MHL $MHK|  └─ |     └─ " "$(crows mh)|$(tee_of "$MHL")|$(tee_of "$MHK")"
+ok "MH1 a working main chat: the triangle is green" yes "$(hdrstarts "$ESC[32m$TRI$ESC[0m")"
+chatrec "$MHM" "$MHMS" blocked; ok "MH1 blocked: bold yellow" yes "$(hdrstarts "$ESC[1;33m$TRI$ESC[0m")"
+chatrec "$MHM" "$MHMS" done; ok "MH1 done: cyan" yes "$(hdrstarts "$ESC[36m$TRI$ESC[0m")"
+chatrec "$MHM" "$MHMS" dead; ok "MH1 closed: grey" yes "$(hdrstarts "$ESC[90m$TRI$ESC[0m")"
+chatrec "$MHM" "$MHMS" working
+ok "MH1 the header of a plain session keeps the bold triangle and no state colour" "yes" "$(lst | awk -F'\t' -v b="$ESC[1m$TRI " -v d="$ESC[90m$TRI " 'index($2, "tatest-personal") && (index($2, b) == 1 || index($2, d) == 1) { f = 1 } END { print f ? "yes" : "no" }')"
+ok "MH1 with the window of the main chat on screen the header carries the mark" "yes" "$(tm set -g @tagents_viewport_window "$MHMW"; ring; lst | strip | awk -F'\t' -v k="$MHM" -v m="$MKS" 'index($2, m " mh") == 1 && $1 == k { f = 1 } END { print f ? "yes" : "no" }')"
+ok "MH1 ...and the line still tells a header, by the triangle" "yes" "$(lst | awk -F'\t' -v k="$MHM" -v m="$MKS" -v t="$TRI" 'index($2, m) > 0 && index($2, t) > 0 && $1 == k { f = 1 } END { print f ? "yes" : "no" }')"
+tm set -gu @tagents_viewport_window; ring
+ok "MH1 flat mode has no headers and the main chat is still a row" "yes" "$(TA_FLAT=1 lst | awk -F'\t' -v k="$MHM" '$1 == k { f = 1 } END { print f ? "yes" : "no" }')"
+tally() { TA_TALLY=1 run --list; }
+WITH=$(tally)
+grep -v '^mh	' "$PJF" >"$PJF.tmp"; mv "$PJF.tmp" "$PJF"; ring
+ok "MH1 the status bar counts the main chat once, as it did when it was a row" "$(tally)" "$WITH"
+tm kill-session -t =tatest-mh 2>/dev/null; ring
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
