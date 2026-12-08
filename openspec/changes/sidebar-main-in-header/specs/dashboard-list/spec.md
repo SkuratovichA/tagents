@@ -62,6 +62,10 @@ In the tree, the header of a project whose main chat has a row SHALL draw its tr
 - **WHEN** a session is not a project
 - **THEN** its header has no state colour on the triangle
 
+#### Scenario: The tags of the main chat
+- **WHEN** the main chat of a project carries the tag `mhtag` and the user types `mhtag` into the search
+- **THEN** the header of the project matches, with or without the window of the main chat on screen
+
 ### Requirement: Verbs on the header of a project act on its main chat
 Enter, a click and every verb that acts on a chat (open, beside, goto, send, rename, undock, preview, kill, lead) pressed on the header of a project whose main chat has a row SHALL act on that chat, as they did on its row. `kill` SHALL close that chat and never the tmux session.
 

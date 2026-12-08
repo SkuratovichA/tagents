@@ -1694,6 +1694,9 @@ chatrec "$MHM" "$MHMS" working
 ok "MH1 the header of a plain session keeps the bold triangle and no state colour" "yes" "$(lst | awk -F'\t' -v b="$ESC[1m$TRI " -v d="$ESC[90m$TRI " 'index($2, "tatest-personal") && (index($2, b) == 1 || index($2, d) == 1) { f = 1 } END { print f ? "yes" : "no" }')"
 ok "MH1 with the window of the main chat on screen the header carries the mark" "yes" "$(tm set -g @tagents_viewport_window "$MHMW"; ring; lst | strip | awk -F'\t' -v k="$MHM" -v m="$MKS" 'index($2, m " mh") == 1 && $1 == k { f = 1 } END { print f ? "yes" : "no" }')"
 ok "MH1 ...and the line still tells a header, by the triangle" "yes" "$(lst | awk -F'\t' -v k="$MHM" -v m="$MKS" -v t="$TRI" 'index($2, m) > 0 && index($2, t) > 0 && $1 == k { f = 1 } END { print f ? "yes" : "no" }')"
+printf '%s\t%s\n' "$MHMS" "mhtag" >>"$WRSTATE/tags.tsv"; ring
+ok "MH1 a tag of the main chat rides behind its header, so a search for it finds the project" "yes" "$(lst | awk -F'\t' -v k="$MHM" -v t="$TRI" 'index($2, t) > 0 && $1 == k && index($2, "mhtag") > 0 { f = 1 } END { print f ? "yes" : "no" }')"
+ok "MH1 ...also with the window of the main chat on screen" "yes" "$(tm set -g @tagents_viewport_window "$MHMW"; ring; lst | awk -F'\t' -v k="$MHM" 'index($2, "\342\226\270") > 0 && $1 == k && index($2, "mhtag") > 0 { f = 1 } END { print f ? "yes" : "no" }')"
 tm set -gu @tagents_viewport_window; ring
 ok "MH1 flat mode has no headers and the main chat is still a row" "yes" "$(TA_FLAT=1 lst | awk -F'\t' -v k="$MHM" '$1 == k { f = 1 } END { print f ? "yes" : "no" }')"
 tally() { TA_TALLY=1 run --list; }

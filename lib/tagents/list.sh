@@ -898,10 +898,10 @@ list() {
           if (compact) hdr = sprintf("%s %s%s", hx, cfit(gname(g), cols - 5), R)
           else hdr = sprintf("%s %s%s%s  %s%s", hx, gname(g), R, gpath, badge, gbt)
           hw = hm ? pwin[gfirst[g]] : ""
-          printf "%d\t%s\t0\t0\t0\t%s\t%s\t%s\t%s\t%s\t0\t0\t0\t0\t%d\t%d\t\t%s\t\t%s\t%d\n",
+          printf "%d\t%s\t0\t0\t0\t%s\t%s\t%s\t%s\t%s\t0\t0\t0\t0\t%d\t%d\t%s\t%s\t\t%s\t%d\n",
                  (g == "w:" ? 2 : (gmin[g] < prio["dead"] ? 0 : 1)), g, gfirst[g], hdr,
                  gstate[g], gsid[g], gdir[g], (grp ? gnum(g) : 0),
-                 ((hm && hw != "" && wshown[hw]) ? 1 : 0), hw, (hm ? col[gstate[g]] : ""), hm
+                 ((hm && hw != "" && wshown[hw]) ? 1 : 0), (hm ? behind(gsid[g]) : ""), hw, (hm ? col[gstate[g]] : ""), hm
         }
       }
       # A PROJECT WHOSE SESSION IS GONE keeps one dim header, keyed p:<name>; enter brings its main chat back and the kill key forgets it. Not in flat mode, which has no headers.
@@ -1025,7 +1025,7 @@ list() {
         TB = tee b
         # THE TAGS AND THE PULL REQUEST NUMBERS RIDE BEHIND THE ROW (the text of behind() above), pushed past the right edge by spaces (as many as the list is wide, and at least 300) so nothing of them is drawn while fzf still matches the whole line. Added here and not to body[], so the width measured above is the row as it was.
         sfx = ""
-        if (sh && kind[i] == 0) sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") "\342\226\276"
+        if (sh && kind[i] == 0) sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") "\342\226\276" ((behind[i] != "") ? " " behind[i] : "")
         else if (behind[i] != "") sfx = sprintf("%" ((cols > 300) ? cols : 300) "s", "") behind[i]
         return pane[i] "\t" tee b sfx "\t" state[i] "\t" sid[i] "\t" dir[i]
       }
