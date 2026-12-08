@@ -996,6 +996,70 @@ ok "S5 a title is cut at 80 characters" 80 "$(printf '%s' "$(field TA_TITLE "$f"
 ok "S5 ...and the slug of its address at 24" "app-$(printf 'w%.0s' $(seq 1 24))" "$(field TA_ADDR "$f")"
 
 # ---------------------------------------------------------------------------
+t "ML1-ML6. the right-click menu: its items per kind of row, its labels, and New lead"
+# ---------------------------------------------------------------------------
+tm new-session -d -s plainml -c "$ROOT" 2>/dev/null
+MLPLAIN=$(tm list-panes -t =plainml: -F '#{pane_id}' | head -1)
+MLWIN=$(tm display -p -t "$SPM" '#{window_id}')
+# The names of the items, one line, the runs of spaces squeezed and a separator as an empty word between two bars.
+mlnames() {  # <pane> <state> <line> [env…]
+  local p=$1 st=$2 ln=$3; shift 3
+  env TMUX="$SOCK,0,0" "$@" bash "$TA" --menu-argv 4242 %9 "$p" "$st" sid-x "$ROOT" "$ln" | awk 'NR % 3 == 1' | tr -s ' ' | paste -sd'|' -
+}
+ok "ML1 a live chat of a project: its own verbs, the making verbs with New lead, kill last, the keys window" \
+   "open enter|join beside ctrl-s|go to ctrl-g|send a line ctrl-e|rename ctrl-r|undock ctrl-u|preview ctrl-v||new agent ctrl-n|new agent on account ctrl-p|new lead ctrl-z|shell ctrl-a|set directory ctrl-d|new project +||kill ctrl-x||all keys ?" \
+   "$(mlnames "$SPM" working '')"
+ok "ML1 a live chat in no project is not offered New lead" "" "$(mlnames "$MLPLAIN" working '' | grep -o 'new lead')"
+ok "ML2 a closed chat: resume, resume beside, forget" "resume enter|resume beside ctrl-s||forget ctrl-x||all keys ?" "$(mlnames "$SPM" dead '')"
+ok "ML2 a headless session: preview and forget" "preview ctrl-v||forget ctrl-x||all keys ?" "$(mlnames %s-abc working '')"
+ok "ML2 a dimmed window row: open, go to, close window" "open enter|go to ctrl-g||close window ctrl-x||all keys ?" "$(mlnames "$MLWIN" none '')"
+ok "ML2 the header of a session in a project: no kill, New lead among the making verbs" \
+   "open enter|go to ctrl-g||new agent ctrl-n|new agent on account ctrl-p|new lead ctrl-z|shell ctrl-a|set directory ctrl-d|new project +||all keys ?" \
+   "$(mlnames "$SPM" working '▾ app')"
+ok "ML2 a project with no session: start the main chat, new project, forget" "start the main chat enter||new project +||forget project ctrl-x||all keys ?" "$(mlnames p:app none '')"
+printf '[keys]\nkill = "ctrl-k"\nbeside = "ctrl-n"\n' >"$ROOT/ml-keys.toml"
+ml=$(mlnames "$SPM" working '' TA_CONFIG="$ROOT/ml-keys.toml")
+has "ML3 a remapped key is the one the label shows" "kill ctrl-k" "$ml"
+has "ML3 a verb whose key an earlier verb took is unbound and shows no key" "join beside ctrl-n|go to ctrl-g|send a line ctrl-e|rename ctrl-r|undock ctrl-u|preview ctrl-v||new agent |new agent on account" "$ml"
+printf '%s\n' "$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$SPM" working sid-x "$ROOT" '' | sed -n 3p)" >"$OUT/ml-cmd.txt"
+has "ML4 an item runs the verb through --menu-act with the list's port and pane" "--menu-act '4242' '%9' open '$SPM' 'working'" "$(cat "$OUT/ml-cmd.txt")"
+ODDD="$ROOT/odd dir 'x' #1 \$HOME"
+# The item's command through tmux's own parser and the shell: the program is swapped for a printf so what arrives is what the program would have been given.
+env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$SPM" working sid-x "$ODDD" '' | sed -n 3p | sed "s~^run-shell -b \"'[^']*'~run-shell \"printf '%s|'~; s~\"\$~ >'$OUT/rt.txt'\"~" >"$OUT/rt.conf"
+rm -f "$OUT/rt.txt"; tm source-file "$OUT/rt.conf" 2>"$OUT/rt.err"
+i=0; while [ ! -s "$OUT/rt.txt" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+ok "ML4 a directory with a quote, a #, a \$ and spaces reaches the program as one argument" "--menu-act|4242|%9|open|$SPM|working|sid-x|$ODDD||" "$(cat "$OUT/rt.txt" 2>/dev/null)"
+
+# New lead from a row of the project: the same chat `tagents spawn --role lead` starts from the main chat's shell.
+lead_fields() { printf '%s %s %s %s %s' "$(field TA_ROLE "$1")" "$(field TA_PROJECT "$1")" "$(field TA_PARENT "$1")" "$(field TA_TITLE "$1")" "$(field PWD "$1")"; }
+printf 'one line brief\n' >"$SPSRC/ml.md"
+clear_out
+spawn_as "$SPM" --role lead --title 'ml title' --brief "$SPSRC/ml.md" --dir "$PJ" >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+REFF=$(lead_fields "$f"); REFA=$(field TA_ADDR "$f"); REFN=$(field ARGS "$f")
+clear_out
+env TMUX="$SOCK,0,0" bash "$TA" --ask-lead "$SPM" >/dev/null 2>"$OUT/ml.err" <<<"ml title
+one line brief"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "ML5 the lead started from the list has the role, project, parent, title and directory of one from spawn" "$REFF" "$(lead_fields "$f")"
+ok "ML5 ...and a numbered address of its own under the same title" "$REFA-2" "$(field TA_ADDR "$f")"
+cp1="$BRIEFS/$REFA.md"; cp2="$BRIEFS/$(field TA_ADDR "$f").md"
+ok "ML5 ...and a brief copy equal to spawn's but for the address" "$(sed "s/$REFA/ADDR/g" "$cp1")" "$(sed "s/$(field TA_ADDR "$f")/ADDR/g" "$cp2")"
+has "ML5 ...which holds the one-line brief" "one line brief" "$(cat "$cp2")"
+ok "ML5 ...and no brief file is left under the state dir" 0 "$(ls -A "$STATE" | grep -c '^\.lead-brief')"
+clear_out
+w=$(nwin); b=$(nbrief)
+mv "$STATE/tree/sid-app-main" "$STATE/tree/sid-app-main.away"
+run_bounded --act lead "$SPM" working sid-x "$ROOT"
+has "ML6 no main chat running: refused on the status line" "the main chat of app is not running" "$(tm show-messages 2>/dev/null)"
+ok "ML6 ...no window, no brief copy" "$w $b" "$(nwin) $(nbrief)"
+mv "$STATE/tree/sid-app-main.away" "$STATE/tree/sid-app-main"
+run_bounded --act lead "$MLPLAIN" working sid-x "$ROOT"
+has "ML6 a row in no project: refused" "that row is in no project" "$(tm show-messages 2>/dev/null)"
+ok "ML6 ...no window, no brief copy" "$w $b" "$(nwin) $(nbrief)"
+tm kill-session -t =plainml 2>/dev/null
+
+# ---------------------------------------------------------------------------
 t "S6. close"
 # ---------------------------------------------------------------------------
 printf '%s\tdone\tsid-w1\t%s\t\t\t%s\n' "$(date +%s)" "$SPDIR" "$HOME/.claude-personal" >"$STATE/${WORKP#%}.tsv"
