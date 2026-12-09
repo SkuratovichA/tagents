@@ -6,7 +6,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A group header shows the session and what is going on in it
-The header of a group SHALL read `▾ <group name>`, then the group's path with `~` for the home directory when the list is 92 columns wide or more, then the count of the blocked agents, then the five-hour cost total. The path of a session group is its saved default directory, else the session's working directory as tmux reports it; the group `no window` shows no path. The header SHALL be bold when a row in the group is not closed (a dimmed window row counts as open), and dim when every row is closed.
+The header of a group SHALL read `▾ <group name>`, then the group's path with `~` for the home directory when the list is 92 columns wide or more, then the count of blocked agents, then the five-hour cost total. The path of a session group is its saved default directory, else the session's working directory as tmux reports it; the group `no window` shows no path. The header SHALL be bold when a row in the group is not closed (a dimmed window row counts as open), and dim when every row is closed.
 
 #### Scenario: Badges
 - **WHEN** a group has one blocked, one idle and one working agent
@@ -33,7 +33,7 @@ The header of a group SHALL read `▾ <group name>`, then the group's path with 
 - **THEN** the header shows that path in the normal colour, and without one it shows the path tmux reports, dim
 
 ### Requirement: Each state has its own colour
-The list SHALL draw no state glyph on a row. A row SHALL show its state by the colour of its tree connector (`├─`, `└─`, and the `▸` that marks the window on screen): bold yellow for blocked, cyan for idle, green for working, grey for new, for a running Claude with no hook event yet, and for closed. A row with no connector SHALL show it in the colour of its age cell (flat list), or of its title (a list narrower than 34 columns). The `│` bars of other rows SHALL stay dim. No state word SHALL be drawn. Which state a session is in, and when, is decided by the `agent-state` capability.
+A row SHALL show its state by the colour of its tree connector (`├─`, `└─`, and the `▸` that marks the window on screen) and by no glyph or word: bold yellow for blocked, cyan for idle, green for working, grey for new, for a running Claude with no hook event yet, and for closed. A row with no connector SHALL show it in the colour of its age cell or its title. The `│` bars of other rows SHALL stay dim. Which state a session is in, and when, is decided by the `agent-state` capability.
 
 #### Scenario: Idle is not blocked
 - **WHEN** a session's last turn ended with nothing pending
@@ -51,6 +51,10 @@ The list SHALL draw no state glyph on a row. A row SHALL show its state by the c
 - **WHEN** the list is flat
 - **THEN** the age cell of a working row is green and that of a blocked row bold yellow
 
+#### Scenario: A list narrower than 34 columns
+- **WHEN** the list is narrower than 34 columns
+- **THEN** the title of a working row is green and that of a blocked row bold yellow
+
 ### Requirement: Subagent work is shown in front of the detail
 A live row with subagents or live children SHALL start its detail with `⑂N`, N being their number. When subagents have cost money, the detail SHALL also start with `⑂$x`, their share of the cost, only while the `sub` column is shown and `cost` is not hidden. `sub` SHALL be hidden until the user shows it.
 
@@ -63,7 +67,7 @@ A live row with subagents or live children SHALL start its detail with `⑂N`, N
 - **THEN** its detail shows no `⑂$` share
 
 ### Requirement: Columns can be hidden with ctrl-w
-`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `sub`, `model`, `acct`, `loc`, `detail` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor, flip the checkmark in place and reload the list behind; the picker SHALL stay open with the cursor where it was, and `esc` closes it. The `sub` column SHALL be hidden until it is shown, which SHALL be kept as a `+sub` line of the state file and survive a restart; hiding it again SHALL remove that line. `TA_HIDE_COLS`, a list, SHALL override the file and the default. Hiding a column gives its width to the detail and reorders nothing; hiding `detail` gives its room to the name.
+`ctrl-w` SHALL open a picker with one line per column — `badge`, `ctx`, `cost`, `sub`, `model`, `acct`, `loc`, `detail` — each showing `[x]` when shown and `[ ]` when hidden. `enter` SHALL toggle the column under the cursor and reload the list behind; the picker SHALL stay open, and `esc` closes it. `sub` SHALL start hidden, and showing it SHALL survive a restart. Hiding a column gives its width to the detail and reorders nothing; hiding `detail` gives its room to the name.
 
 #### Scenario: Toggle twice
 - **WHEN** the user presses `enter` on `cost` in the picker twice
@@ -80,6 +84,18 @@ A live row with subagents or live children SHALL start its detail with `⑂N`, N
 #### Scenario: Showing sub
 - **WHEN** the user presses `enter` on `sub`
 - **THEN** nothing is hidden, the state file holds `+sub`, and the share is drawn
+
+#### Scenario: Sub stays shown after a restart
+- **WHEN** the state file holds a `+sub` line and the dashboard is started again
+- **THEN** the `sub` column is shown
+
+#### Scenario: Hiding sub again
+- **WHEN** the user presses `enter` on `sub` a second time
+- **THEN** the `+sub` line is removed from the state file and the share is no longer drawn
+
+#### Scenario: The environment overrides
+- **WHEN** `TA_HIDE_COLS` holds a list of columns
+- **THEN** that list decides what is hidden, over the state file and the default
 
 ### Requirement: Hiding cost hides every dollar
 Hiding `cost` SHALL remove the cost column, the `⑂$` subagent share (while `sub` is shown) and the project header's `/5h` total, and SHALL keep the `⑂N` subagent count, which is not money. When usage tracking is off, `cost` SHALL NOT be offered in the picker and `tagents --hidden-cols` SHALL report it as hidden, while the saved file is left as it was so the choice returns when tracking is switched on.
