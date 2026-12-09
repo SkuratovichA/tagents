@@ -1536,6 +1536,11 @@ ok "AD2 a lead started from it by spawn is accepted" 0 "$rc"
 f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
 ok "AD2 ...as a lead of the project, its parent the project's name" "lead adplain adplain" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_PARENT "$f")"
 ok "AD2 tree runs from it" 0 "$(tree_as "$ADC" >/dev/null 2>&1; echo $?)"
+printf '%s' "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"sid-ad-1c\",\"cwd\":\"$ROOT\",\"transcript_path\":\"\",\"source\":\"clear\"}" |
+  env TMUX="$SOCK,0,0" TMUX_PANE="$ADC" sh "$HOOK"
+ok "AD2 /clear in the adopted chat's pane gives the new id the same tree record" "main${TAB}adplain${TAB}adplain${TAB}${TAB}" "$(cat "$STATE/tree/sid-ad-1c" 2>/dev/null)"
+adm=$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$ADC" working sid-ad-1c "$ROOT" '▾ adplain' | awk 'NR % 3 == 1' | tr -s ' ' | paste -sd'|' -)
+has "AD2 ...and the header's menu is still the main chat's" "new lead ctrl-z" "$adm"
 ad_refused "a second adoption of the session" "adplain is a project already" adplain
 
 # without a pane

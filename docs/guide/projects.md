@@ -36,7 +36,7 @@ It is refused, with nothing changed, when the session is not running, is the das
 
 In the dashboard, right-click the header of a plain session and choose `make project`: a picker lists the session's running chats by title, with a line for a new main chat. The item has no key.
 
-A chat adopted this way was not started with the project's environment, so after a `/clear` the new session id has no tree file; a resume of the adopted session keeps its role, because the role is read back from its tree file.
+A chat adopted this way was not started with the project's environment, so the state hook carries its place over a `/clear`: when the session id changes in a pane whose previous id has a tree file, the new id gets a copy of it. Only `/clear` does this; a startup or a resume in that pane is another chat and inherits nothing. A resume of the adopted session keeps its role, because the role is read back from its tree file.
 
 ## What the list shows
 

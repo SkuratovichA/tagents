@@ -10,6 +10,10 @@
 - [x] 2.1 `make project` on the header of a plain session only, with no key. Proof: `tests/launch.sh` AD4.
 - [x] 2.2 The picker lists the live chats with no place in a project, and a line for a new main chat. Proof: `tests/launch.sh` AD5.
 
-## 3. Docs
+## 3. The hook
 
-- [x] 3.1 `docs/guide/projects.md`, `docs/guide/dashboard.md` and `CHANGELOG.md`.
+- [x] 3.1 `/clear` of an adopted chat carries its tree record to the new id, and only `/clear`. Proof: `tests/events.sh` t4b and `tests/launch.sh` AD2.
+
+## 4. Docs
+
+- [x] 4.1 `docs/guide/projects.md`, `docs/guide/dashboard.md` and `CHANGELOG.md`.

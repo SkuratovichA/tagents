@@ -12,7 +12,7 @@ A project could only be made fresh: `tagents project new` refuses a name that a 
 ## Impact
 
 - Specs: ADDED `A running session can become a project` in `projects`, `The header of a plain session offers make project` in `dashboard-keys`.
-- Code: `lib/tagents/projects.sh` (`project_adopt`, the picker, the name and account helpers `project_new` shares), `lib/tagents/state.sh` (`tree_put`), `lib/tagents/menu.sh`, `lib/tagents/actions.sh`, `tagents`, `tagents.cli.json` and the generated contract and plugin files.
-- Tests: `tests/launch.sh` AD1 to AD5.
+- Code: `hooks/tmux-agent-state.sh`, `lib/tagents/projects.sh` (`project_adopt`, the picker, the name and account helpers `project_new` shares), `lib/tagents/state.sh` (`tree_put`), `lib/tagents/menu.sh`, `lib/tagents/actions.sh`, `tagents`, `tagents.cli.json` and the generated contract and plugin files.
+- Tests: `tests/launch.sh` AD1 to AD5, `tests/events.sh` t4b.
 - Docs: `docs/guide/projects.md`, `docs/guide/dashboard.md`, `CHANGELOG.md`.
-- Known gap: a chat adopted with PANE has no `TA_ROLE` in its environment, so the state hook files no tree record for the session id that `/clear` gives it; a resume of the adopted session keeps its role, because the tree record is read back for the restart.
+- The state hook carries the place of an adopted chat over `/clear`: the new session id in the pane gets a copy of the tree record of the id the pane ran before, only when the hook has no `TA_ROLE`, the event is a SessionStart with source `clear` and the new id has no record.

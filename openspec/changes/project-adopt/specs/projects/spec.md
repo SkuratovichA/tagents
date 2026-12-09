@@ -21,3 +21,18 @@
 #### Scenario: A chat that is a lead
 - **WHEN** PANE holds a chat whose tree record says `lead`
 - **THEN** the call exits 1, names the role, and writes no record
+
+### Requirement: The place of an adopted chat survives /clear
+When a SessionStart with source `clear` arrives in a pane, with no `TA_ROLE` in the hook's environment and no tree record for the new session id, the state hook SHALL file a copy of the tree record of the session id the pane's record held before, if it has one. A startup or a resume SHALL inherit nothing.
+
+#### Scenario: An adopted main chat is cleared
+- **WHEN** the adopted chat runs `/clear` and gets a new session id
+- **THEN** `tree/<new id>` equals the old record and the header of the project is still the main chat's
+
+#### Scenario: A startup in the same pane
+- **WHEN** a SessionStart with source `startup` arrives in that pane with a new id
+- **THEN** that id has no tree record
+
+#### Scenario: A chat with no place
+- **WHEN** a chat with no tree record is cleared
+- **THEN** the new id gets none
