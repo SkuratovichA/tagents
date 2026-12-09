@@ -25,13 +25,12 @@ A name is letters, digits, `-` and `_`, up to 40 characters, and does not start 
 
 ```
 ▾ shop  ~/git/shop  ●1 ✓1
-  ├─ ◆ shop        working  ...
-  └─ ●  fix login  done     ...
+  └─ ◇ fix login  done     ...
 ```
 
-- The header is the project's name, not the session's.
-- The main chat is the first row of the group and carries `◆`, in window order and in the order of your last message alike.
-- `enter` on the header opens the main chat.
+- The header is the project's name, not the session's, and it is the main chat: there is no row for it, so every level of the tree costs one column less. The triangle takes the colour of the main chat's state (green working, bold yellow blocked, cyan done, grey closed), and shows `▸` when its window is the one on screen.
+- `enter`, a click and the verbs on the header act on the main chat, and its right-click menu is the menu of a chat with `new lead`. In the flat list, which has no headers, the main chat stays a row.
+- The leads are drawn straight under the header, in window order and in the order of your last message alike.
 
 A plain tmux session is a group exactly as before.
 
@@ -52,7 +51,7 @@ One round, from the keyboard of the main chat of `shop`:
 1. Main runs `tagents spawn --role lead --title "SAL-123 report editing" --brief lead.md`. A window opens in the session `shop`, without taking the screen, and the command prints `shop-sal-123-report-editing`, the pane and `shop:3`.
 2. The lead reads its brief, plans, and runs `tagents spawn --role worker --title "fix the toolbar" --brief worker.md`. Its worker is `shop-sal-123-report-editing-fix-the-toolbar`. A title that gives an address that a project, a running chat or a kept brief copy has already gets `-2`, `-3` and so on.
 3. The lead subscribes to the worker's idle notice and ends its turn. When the worker is done it sends the lead one message: the outcome in the first line, then the evidence, then what is left. The lead does the same toward main.
-4. In the list the lead hangs under main with `◇`, the worker under the lead, each named by its title unless you typed a label for it. A worker whose lead is gone moves up under main, a lead whose main is gone is a row of its group.
+4. In the list the lead hangs under the header, which is main, with `◇`, the worker under the lead, each named by its title unless you typed a label for it. A worker whose lead is gone moves up under main, a lead whose main is gone is a row of its group.
 5. `tagents close shop-sal-123-report-editing` ends the worker first and then the lead. A chat that is working is not closed unless `--force` says so. Only the parent of a chat may close it. The tree files and the brief copies stay, so a closed chat resumes into its place.
 
 `spawn` and `close` exit 0 when done, 1 when refused (the reason is on stderr) and 3 when run outside the pane of a chat.

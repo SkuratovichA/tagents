@@ -1016,6 +1016,14 @@ ok "ML2 a dimmed window row: open, go to, close window" "open enter|go to ctrl-g
 ok "ML2 the header of a session in a project: no kill, New lead among the making verbs" \
    "open enter|go to ctrl-g||new agent ctrl-n|new agent on account ctrl-p|new lead ctrl-z|shell ctrl-a|set directory ctrl-d|new project +||all keys ?" \
    "$(mlnames "$SPM" working '▾ app')"
+# THE HEADER OF A PROJECT STANDS FOR ITS MAIN CHAT: its key and session id are the chat's, so its menu is the chat's, with New lead, and kill is the chat's too. A header of a plain session has no kill.
+mkdir -p "$STATE/tree"; printf 'main\tapp\tapp\t\n' >"$STATE/tree/sid-x"
+ok "ML7 the header of a project's main chat: the menu of a live chat, with New lead and kill" \
+   "$(mlnames "$SPM" working '')" "$(mlnames "$SPM" working '▾ app')"
+ok "ML7 ...and a closed main chat: resume, resume beside, New lead, forget" "resume enter|resume beside ctrl-s||new lead ctrl-z||forget ctrl-x||all keys ?" "$(mlnames "$SPM" dead '▾ app')"
+ok "ML7 ...its item runs the verb as on the header, told by the triangle" "yes" "$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$SPM" working sid-x "$ROOT" '▾ app' | grep -c "'▾'" | awk '{ print ($1 > 0) ? "yes" : "no" }')"
+rm -f "$STATE/tree/sid-x"
+ok "ML7 the header of a plain session holds no kill, no New lead" "" "$(mlnames "$MLPLAIN" working '▾ plainml' | grep -o 'kill\|new lead')"
 ok "ML2 a project with no session: start the main chat, new project, forget" "start the main chat enter||new project +||forget project ctrl-x||all keys ?" "$(mlnames p:app none '')"
 printf '[keys]\nkill = "ctrl-k"\nbeside = "ctrl-n"\n' >"$ROOT/ml-keys.toml"
 ml=$(mlnames "$SPM" working '' TA_CONFIG="$ROOT/ml-keys.toml")
