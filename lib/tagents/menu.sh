@@ -57,7 +57,6 @@ menu_label() {  # <verb> -> the label
     shell) echo shell ;;
     dir) echo "set directory" ;;
     project) echo "new project" ;;
-    adopt) echo "make project" ;;
     kill) echo kill ;;
     keys) echo "all keys" ;;
   esac
@@ -79,8 +78,8 @@ menu_argv() {  # <port> <list pane> <pane> <state> <sid> <dir> <line>
   case $kind in group|live)
     [ -n "$(project_of_session "$(row_session "$pane")")" ] && inproj=1 ;;
   esac
-  # make project is for the header of a tmux session that is not a project: not for the group of closed chats, whose key is no pane of a session.
-  [ "$kind" = group ] && [ "$inproj" = 0 ] && [ -n "$(row_session "$pane")" ] && plain=1
+  # make project is for a row of a tmux session that is not a project: not for the group of closed chats, whose key is no pane of a session. menu_items offers it to the header of a group only.
+  [ "$inproj" = 0 ] && [ -n "$(row_session "$pane")" ] && plain=1
   case $kind in group|main|mainclosed) hdr='▾' ;; esac
   resolve_keys
   spec="$(menu_items "$kind" "$inproj" "$plain")|-|keys"

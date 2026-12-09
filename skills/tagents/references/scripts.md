@@ -138,8 +138,9 @@ stays worth reacting to.
                           and where it is, TAB-separated
   tagents project adopt [--detach] SESSION [PANE]
                           make a running tmux session a project of its own name,
-                          its home the session's saved directory or else its
-                          path. With PANE, the Claude chat running there becomes
+                          its home the directory of the chat at PANE, else the
+                          session's saved directory or else its path. With PANE,
+                          the Claude chat running there becomes
                           the main chat, without a restart and without typing
                           into it; without, a new main chat starts in a new
                           window of the session on the account the rules pick.

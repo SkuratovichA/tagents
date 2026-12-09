@@ -147,6 +147,7 @@ test('the plugin offers exactly these tools: the verbs of the CLI specs that are
     'tagents_label',
     'tagents_new',
     'tagents_profile_for',
+    'tagents_project_adopt',
     'tagents_project_forget',
     'tagents_project_list',
     'tagents_project_new',

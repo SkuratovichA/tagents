@@ -1483,8 +1483,19 @@ t "AD1-AD6. project adopt: a running session becomes a project"
 # <session> <sid> <state>: a window of the session running the stub, its record, the pane in AD_PANE
 adchat() {
   AD_PANE=$(tm new-window -d -t "=$1:" -P -F '#{pane_id}' -c "$ROOT" "$BIN/claude" 2>/dev/null)
-  printf '%s\t%s\t%s\t%s\t\t\t%s\n' "$(date +%s)" "${3:-working}" "$2" "$ROOT" "$HOME/.claude-personal" >"$STATE/${AD_PANE#%}.tsv"
+  printf '%s\t%s\t%s\t%s\t\t\t%s\n' "$(date +%s)" "${3:-working}" "$2" "$ROOT" "${4:-$HOME/.claude-personal}" >"$STATE/${AD_PANE#%}.tsv"
 }
+# A fzf that lists nothing itself: it files what a picker was given ($OUT/fzfspy.picker, $OUT/fzfspy.account) and answers with $FZFSPY_PICK (nothing, status 1, when unset) or the account personal.
+mkdir -p "$ROOT/fzfspy"
+cat >"$ROOT/fzfspy/fzf" <<'SPY'
+#!/bin/sh
+case "$*" in
+  *'account> '*) cat >"$OUT/fzfspy.account"; echo personal; exit 0 ;;
+  *'main chat> '*) cat >"$OUT/fzfspy.picker"; [ -n "$FZFSPY_PICK" ] || exit 1; printf '%s\n' "$FZFSPY_PICK"; exit 0 ;;
+esac
+exit 1
+SPY
+chmod +x "$ROOT/fzfspy/fzf"
 adlen() { wc -l <"$PJF" | tr -d ' '; }
 AD1="$ROOT/personal/ad1"; mkdir -p "$AD1"
 AD2="$ROOT/personal/ad2"; mkdir -p "$AD2"
@@ -1497,6 +1508,17 @@ adchat adplain sid-ad-1; ADC=$AD_PANE
 adchat adplain sid-ad-role; ADR=$AD_PANE
 mkdir -p "$STATE/tree"; printf 'lead\tapp\tapp-ad-role\tapp\tad role\n' >"$STATE/tree/sid-ad-role"
 ADSH=$(tm new-window -d -t =adplain: -P -F '#{pane_id}' -c "$ROOT" 2>/dev/null)
+# a pane whose record exists but whose chat is not running (a shell holds it)
+ADDEAD=$(tm new-window -d -t =adplain: -P -F '#{pane_id}' -c "$ROOT" sleep 300 2>/dev/null)
+printf '%s\t%s\t%s\t%s\t\t\t%s\n' "$(date +%s)" working sid-ad-dead "$ROOT" "$HOME/.claude-personal" >"$STATE/${ADDEAD#%}.tsv"
+# a chat on a Claude config dir that no profile names
+adchat adplain sid-ad-nocfg working "$HOME/.claude-nobody"; ADNC=$AD_PANE
+# a session whose directory is gone, and one whose name is the address of a chat with a kept brief
+ADGONE="$ROOT/personal/adgone"; mkdir -p "$ADGONE"
+tm new-session -d -s adgone -c "$ADGONE" 2>/dev/null
+rmdir "$ADGONE"
+tm new-session -d -s adbrief -c "$AD1" 2>/dev/null
+mkdir -p "$STATE/briefs"; : >"$STATE/briefs/adbrief.md"
 sleep 1
 n=$(adlen); w=$(tm list-windows -a -F x | wc -l | tr -d ' ')
 ad_refused() {  # <name> <message part> <args…>
@@ -1512,6 +1534,10 @@ ad_refused "a name with a space" "letters, digits, - and _ only" 'ad bad'
 ad_refused "a pane of another session" "$SPM is not a pane of adplain" adplain "$SPM"
 ad_refused "a pane with no chat" "holds no Claude chat" adplain "$ADSH"
 ad_refused "a chat that has a place already" "is the lead of app already" adplain "$ADR"
+ad_refused "a pane whose record exists but whose chat is not running" "holds no Claude chat" adplain "$ADDEAD"
+ad_refused "a chat on a config dir no profile names" "$HOME/.claude-nobody, which no profile names" adplain "$ADNC"
+ad_refused "a session whose directory is gone" "the directory of adgone is gone" adgone
+ad_refused "a name that is the address of a chat with a kept brief" "its brief is kept" adbrief
 ok "AD1 no refusal wrote a record, a tree file or a window" "$n $w no" "$(adlen) $(tm list-windows -a -F x | wc -l | tr -d ' ') $([ -e "$STATE/tree/sid-ad-1" ] && echo yes || echo no)"
 
 # with a pane
@@ -1519,7 +1545,7 @@ clear_out
 adline=$(run project adopt adplain "$ADC" 2>"$OUT/ad2.err"); rc=$?
 ok "AD2 exit 0" 0 "$rc"
 ok "AD2 stdout is the name, the pane and where it is" "adplain${TAB}$ADC${TAB}adplain:$(tm display -p -t "$ADC" '#{window_index}' 2>/dev/null)" "$adline"
-ok "AD2 the record: the session's path as home, the chat's account" "adplain${TAB}$AD1${TAB}adplain${TAB}personal" "$(grep '^adplain'"$TAB" "$PJF")"
+ok "AD2 the record: the directory the chat runs in as home (not the session's path $AD1), the chat's account" "adplain${TAB}$ROOT${TAB}adplain${TAB}personal" "$(grep '^adplain'"$TAB" "$PJF")"
 ok "AD2 the tree record of the chat is the main chat's" "main${TAB}adplain${TAB}adplain${TAB}${TAB}" "$(cat "$STATE/tree/sid-ad-1")"
 ok "AD2 no temporary tree file is left" 0 "$(ls -A "$STATE/tree" | grep -c '^\.')"
 ok "AD2 nothing was started and no window opened" "0 $w" "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ') $(tm list-windows -a -F x | wc -l | tr -d ' ')"
@@ -1558,6 +1584,14 @@ ok "AD3 the session's default directory is the home" "adnew${TAB}$AD2" "$(grep '
 ok "AD3 stdout is the name, the pane and where it is" "adnew${TAB}$anp${TAB}adnew:$(tm display -p -t "$anp" '#{window_index}' 2>/dev/null)" "$adline"
 ok "AD3 --detach did not select the new window" 0 "$(tm display -p -t "$anp" '#{window_active}' 2>/dev/null)"
 
+# the saved directory wins over the session's path, without a pane
+tm new-session -d -s adsaved -c "$AD1" 2>/dev/null
+printf 'adsaved\t%s\n' "$AD2" >>"$STATE/session-dirs.tsv"
+clear_out
+run project adopt --detach adsaved >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD3 without a pane the saved directory of the session is the home" "0 $AD2 $AD2" "$rc $(grep '^adsaved'"$TAB" "$PJF" | cut -f2) $(field PWD "$f")"
+
 # the menu item
 tm new-session -d -s admenu -c "$AD1" 2>/dev/null
 ADMP=$(tm list-panes -t =admenu: -F '#{pane_id}' | head -1)
@@ -1584,16 +1618,27 @@ ok "AD5 ...it is the main chat of the project of the session" "main admenu admen
 ok "AD5 ...and nothing was started" 0 "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
 tm new-session -d -s adnew2 -c "$AD2" 2>/dev/null
 adchat adnew2 sid-ad-r2; tm select-pane -t "$AD_PANE" -T adtitlechat2
-printf 'lead	app	app-r2	app	r2
-' >"$STATE/tree/sid-ad-r2"
+printf 'lead\tapp\tapp-r2\tapp\tr2\n' >"$STATE/tree/sid-ad-r2"
 sleep 1
 w=$(nwin adnew2); clear_out
-adpick adnew2 adtitlechat2
-ok "AD5 a chat that has a place is not in the picker: nothing matches and nothing is recorded" 0 "$(grep -c '^adnew2' "$PJF")"
+adchat adnew2 sid-ad-free; tm select-pane -t "$AD_PANE" -T adfreechat
+sleep 1
+w=$(nwin adnew2); clear_out
+rm -f "$OUT/fzfspy.picker"
+env TMUX="$SOCK,0,0" OUT="$OUT" PATH="$ROOT/fzfspy:$PATH" bash "$TA" --ask-adopt adnew2 >/dev/null 2>&1
+ok "AD5 the picker lists the chat with no place and the new main chat, not the lead" "yes no yes" "$(grep -q adfreechat "$OUT/fzfspy.picker" && echo yes || echo no) $(grep -q adtitlechat2 "$OUT/fzfspy.picker" && echo yes || echo no) $(grep -q 'new main chat' "$OUT/fzfspy.picker" && echo yes || echo no)"
+ok "AD5 choosing nothing records nothing" 0 "$(grep -c '^adnew2' "$PJF")"
 adpick adnew2 newmain
 f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
 ok "AD5 the line for a new main chat starts one in a new window of the session" "$((w + 1)) main adnew2" "$(nwin adnew2) $(field TA_ROLE "$f") $(field TA_ADDR "$f")"
-for s in adplain adnew adnew2 admenu 'ad bad' adcock; do tm kill-session -t "=$s" >/dev/null 2>&1; done
+# the rules ask which account: the picker's new main chat goes on to the account dialog
+tm new-session -d -s adask -c "$NOR" 2>/dev/null
+clear_out; rm -f "$OUT/fzfspy.account"
+env TMUX="$SOCK,0,0" OUT="$OUT" PATH="$ROOT/fzfspy:$PATH" FZFSPY_PICK="$(printf -- '-\tnew main chat')" bash "$TA" --ask-adopt adask >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD5 the rules ask: the account dialog is shown, with the profiles" "0 yes yes" "$rc $(grep -q personal "$OUT/fzfspy.account" && echo yes || echo no) $(grep -q work "$OUT/fzfspy.account" && echo yes || echo no)"
+ok "AD5 ...and the main chat starts on the account picked" "main personal $HOME/.claude-personal" "$(field TA_ROLE "$f") $(grep '^adask'"$TAB" "$PJF" | cut -f4) $(field CFG "$f")"
+for s in adplain adnew adnew2 admenu adsaved adask adgone adbrief 'ad bad' adcock; do tm kill-session -t "=$s" >/dev/null 2>&1; done
 
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

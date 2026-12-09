@@ -878,6 +878,13 @@ ok "E5 tree/sid-1 is role, project, address, parent and title" "worker${TAB}p${T
 fresh "$S"
 run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a
 ok "E6 without TA_TITLE the line ends in an empty fifth field" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+
+t "t5b. tree_put and the hook write one format: the same five values give the same bytes"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a "TA_TITLE=the title"
+STATE_DIR=$S bash -c '. "$1"; tree_put sid-put worker p p-a-b p-a "the title"' _ "$HERE/../lib/tagents/state.sh" 2>/dev/null
+ok "tree_put wrote its file" yes "$([ -s "$S/tree/sid-put" ] && echo yes || echo no)"
+ok "the two files are identical byte for byte" 0 "$(cmp -s "$S/tree/sid-1" "$S/tree/sid-put"; echo $?)"
 ok "...and has five fields" 5 "$(awk -F"$TAB" '{ print NF }' "$S/tree/sid-1")"
 
 t "u. a finished call keeps its argument, and a path in it is short"
