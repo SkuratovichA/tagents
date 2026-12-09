@@ -1,4 +1,14 @@
-import { DEMO_COPY, EXTRAS, FEATURES, INSTALL, LEAD, PITCH, RESURRECT, SITE_NAME } from '../content'
+import {
+  DEMO_COPY,
+  EXTRAS,
+  FEATURES,
+  INSTALL,
+  LEAD,
+  PITCH,
+  PROJECTS,
+  RESURRECT,
+  SITE_NAME,
+} from '../content'
 import { DEMOS } from '../demos'
 import { GITHUB_URL } from '../lib/site'
 import type { Scene } from '../lib/screen'
@@ -13,7 +23,9 @@ function sceneOf(id: Scene['id']): Scene {
 }
 
 export function Home() {
-  const [first, ...more] = DEMO_COPY
+  const first = DEMO_COPY.find(({ scene }) => scene === 'hero')
+  const project = DEMO_COPY.find(({ scene }) => scene === 'project')
+  const more = DEMO_COPY.filter(({ scene }) => scene !== first?.scene && scene !== project?.scene)
   return (
     <>
       <section className="container hero" id="top">
@@ -36,6 +48,16 @@ export function Home() {
       <section className="container section" id="demo" aria-labelledby="demo-title">
         <h2 id="demo-title">See it work</h2>
         {first && <Demo scene={sceneOf(first.scene)} title={first.title} caption={first.caption} />}
+      </section>
+
+      <section className="container section" aria-labelledby="projects-title">
+        <h2 id="projects-title">{PROJECTS.title}</h2>
+        <p className="section__intro">{PROJECTS.text}</p>
+        <p>{PROJECTS.start}</p>
+        {project && (
+          <Demo scene={sceneOf(project.scene)} title={project.title} caption={project.caption} />
+        )}
+        <p>{PROJECTS.without}</p>
       </section>
 
       <section className="container section" aria-labelledby="does-title">

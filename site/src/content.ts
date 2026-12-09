@@ -17,7 +17,7 @@ export interface Feature {
 export const FEATURES: readonly Feature[] = [
   {
     title: 'Shows who is waiting on you',
-    text: 'A chat stuck on a question or a permission turns BLOCKED and is counted in its project’s header, so nothing waits unnoticed in a window you are not looking at.',
+    text: 'A chat stuck on a question or a permission is drawn in bold yellow and counted in its project’s header, so nothing waits unnoticed in a window you are not looking at.',
   },
   {
     title: 'Taps you on the shoulder',
@@ -33,7 +33,7 @@ export const FEATURES: readonly Feature[] = [
   },
   {
     title: 'Forgets nothing',
-    text: 'Closed chats stay one keystroke away, with their last prompts, and resume where they ran.',
+    text: 'Closed chats stay one keystroke away, with their last prompts, and resume where they ran. Search finds a chat by the number of a pull request it mentioned.',
   },
   {
     title: 'Keeps your accounts apart',
@@ -53,12 +53,27 @@ export interface DemoCopy {
   readonly caption: string
 }
 
+export const PROJECTS = {
+  title: 'Projects: one chat that runs the others',
+  text: 'A project is a tmux session with a name, a home directory and a main chat. Its group header in the list is that main chat, with no row of its own: enter, a click and the right-click menu on the header act on it. The main chat starts leads and a lead starts workers, each in a window of the project’s session. Leads hang under the header, workers under their lead, and the colour of every connector is the chat’s state: bold yellow blocked, cyan idle, green working, grey new or closed.',
+  start:
+    'Press + in the list, or run tagents project new DIR [NAME]. Chats start chats with tagents spawn, tagents tree prints who is under whom and tagents close ends a child.',
+  without:
+    'Close the session or lose the tmux server and the project keeps one dim header; enter on it brings the main chat back.',
+} as const
+
 export const DEMO_COPY: readonly DemoCopy[] = [
   {
     scene: 'hero',
     title: 'The dashboard',
     caption:
-      'Five chats in four projects. One stops to ask for a permission, the list marks it BLOCKED, and enter shows its chat beside the list.',
+      'Nine chats in five projects. One stops to ask for a permission, the list counts it in its project’s header and draws its connector in bold yellow, and enter shows its chat beside the list.',
+  },
+  {
+    scene: 'project',
+    title: 'A project and its chats',
+    caption:
+      'The header of shop is its main chat. Under it hang two leads, and a worker under the second. A right click on the header opens the chat’s menu, with new lead among its items, and enter shows the main chat beside the list.',
   },
   {
     scene: 'keys',

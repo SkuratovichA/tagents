@@ -8,7 +8,11 @@ export interface Shot {
 }
 
 /** Characters the font of the site has no glyph for, and what is drawn instead. */
-const SUBSTITUTES: Readonly<Record<string, string>> = { '⎿': '└' }
+const SUBSTITUTES: Readonly<Record<string, string>> = {
+  '⎿': '└',
+  // fzf's loading spinner, which turns once in the first frame of a recording while the list is still being read
+  ...Object.fromEntries(Array.from('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', (char) => [char, ' '])),
+}
 
 const substitute = (text: string) => text.replace(/./gu, (char) => SUBSTITUTES[char] ?? char)
 

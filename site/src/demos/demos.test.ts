@@ -84,6 +84,7 @@ describe('the recordings', () => {
       return scene ? screenAt(scene).map(textOf).join('\n') : ''
     }
     expect(last('hero')).toContain('Do you want to proceed?')
+    expect(last('project')).toContain('shop')
     expect(last('keys')).toContain('every key — enter runs the one you pick')
     expect(last('new-chat')).toContain('New chat')
     expect(last('closed')).toContain('Session resumed')

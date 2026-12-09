@@ -15,7 +15,7 @@ const out = resolve(import.meta.dirname, '..', 'src', 'demos', 'data')
 // A unix socket path is limited to ~100 bytes: the root stays short.
 const root = process.env.TAGENTS_SITE_CAPTURE_ROOT ?? '/tmp/tagents-site-cap'
 const COLS = 160
-const ROWS = 28
+const ROWS = 32
 const TICK = 100
 const SETTLE = 6_000
 
@@ -90,6 +90,7 @@ const screen = () => outer('capture-pane', '-e', '-p', '-t', 'outer')
 
 function perform(step: Step): void {
   if ('keys' in step) outer('send-keys', '-t', 'outer', ...step.keys)
+  else if ('raw' in step) outer('send-keys', '-t', 'outer', '-l', step.raw)
   else world('ctl', ...step.ctl)
 }
 

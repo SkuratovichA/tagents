@@ -37,7 +37,7 @@ make_home() {
   rm -rf "$DEMO_ROOT/home" "$DEMO_ROOT/state" "$DEMO_ROOT/ctl" "$DEMO_ROOT/chats" "$DEMO_ROOT/usage" "$DEMO_ROOT/tmux"
   mkdir -p "$HOME/.claude" "$HOME/.claude-personal" "$HOME/.config/tagents" "$TA_STATE_DIR" "$TMUX_TMPDIR"
   local p
-  for p in storefront payments-api docs-site mobile-app; do mkdir -p "$HOME/code/$p/.git"; done
+  for p in storefront payments-api docs-site mobile-app shop; do mkdir -p "$HOME/code/$p/.git"; done
   printf '{}\n' >"$HOME/.claude-personal/.claude.json"; printf '{}\n' >"$HOME/.claude.json"
   printf 'PS1="\\$ "\n' >"$HOME/.bashrc"; cp "$HOME/.bashrc" "$HOME/.bash_profile"
   cat >"$TA_CONFIG" <<CFG
@@ -113,6 +113,40 @@ convo="u:make the feed readable offline
 a:The feed already caches responses in memory. For offline reading it needs to survive a restart.
 t:Read(src/feed/cache.ts)"
 script="ask Which store should the offline feed cache use?"
+C
+  # a project: its main chat, two leads and a worker under the second lead
+  chat demo-shop-main <<'C'
+title="shop"; model_id=claude-opus-5; model_name="Opus 5"; ctx=64000; cost=11.8
+convo="u:ship the new checkout flow this week, split it between leads
+a:I started two leads: one for the cart page, one for the payment step. I will check their reports.
+t:Bash(tagents spawn --role lead --title Cart page)
+t:Bash(tagents spawn --role lead --title Payment step)"
+script="stop"
+C
+  chat demo-shop-cart <<'C'
+title="Cart page redesign"; model_id=claude-sonnet-5; model_name="Sonnet 5"; ctx=52000; cost=6.4
+convo="u:redesign the cart page, keep the old totals logic
+a:The totals live in one hook. I will leave it alone and rebuild the layout around it.
+t:Read(src/cart/useTotals.ts)
+t:Edit(src/cart/CartPage.tsx)"
+script="prompt wire the new layout to the totals hook
+tool Edit src/cart/CartPage.tsx"
+C
+  chat demo-shop-pay <<'C'
+title="Payment step"; model_id=claude-sonnet-5; model_name="Sonnet 5"; ctx=81000; cost=9.2
+convo="u:add the payment step after the address form
+a:I started a worker for the card form and I am wiring the step around it.
+t:Read(src/checkout/steps.ts)
+t:Bash(tagents spawn --role worker --title Card form)"
+script="ask Should a failed payment keep the cart, or clear it?"
+C
+  chat demo-shop-card <<'C'
+title="Card form"; model_id=claude-haiku-4-5; model_name="Haiku 4.5"; ctx=23000; cost=1.9
+convo="u:build the card form with inline validation
+a:The form validates the number and the expiry as you type. I am adding the error states.
+t:Edit(src/checkout/CardForm.tsx)"
+script="prompt add the error states and a test for each
+tool Edit src/checkout/CardForm.test.tsx"
 C
   # sessions that ended: only their history and their cost remain
 }
@@ -195,6 +229,10 @@ cmd_for() {  # <sid> [work|personal] — what tagents itself would run
   fi
 }
 
+cmd_in_tree() {  # <sid> <role> <address> <parent> <title> — what tagents spawn starts: the tree in the environment
+  printf 'env TA_ROLE=%s TA_PROJECT=shop TA_ADDR=%s TA_PARENT=%q TA_TITLE=%q %s' "$2" "$3" "$4" "$5" "$(cmd_for "$1")"
+}
+
 # Every tmux server of the demo reads this, the one a recording restarts too (HOME is the demo home).
 write_tmux_conf() {
   cat >"$HOME/.tmux.conf" <<TMUXCONF
@@ -225,10 +263,16 @@ start_server() {
   tm new-session -d -s payments-api -n main -x 200 -y 50 -c "$HOME/code/payments-api" "$(cmd_for demo-pay)"
   tm new-session -d -s docs-site -n docs -x 200 -y 50 -c "$HOME/code/docs-site" "$(cmd_for demo-docs personal)"
   tm new-session -d -s mobile-app -n app -x 200 -y 50 -c "$HOME/code/mobile-app" "$(cmd_for demo-mob personal)"
+  # the project shop: a session that projects.tsv names, and chats that start with their place in its tree in their environment
+  printf 'shop\t%s\tshop\twork\n' "$HOME/code/shop" >"$TA_STATE_DIR/projects.tsv"
+  tm new-session -d -s shop -n shop -x 200 -y 50 -c "$HOME/code/shop" "$(cmd_in_tree demo-shop-main main shop '' 'shop')"
+  tm new-window -d -t shop: -n cart -c "$HOME/code/shop" "$(cmd_in_tree demo-shop-cart lead shop-cart-page shop 'Cart page redesign')"
+  tm new-window -d -t shop: -n pay -c "$HOME/code/shop" "$(cmd_in_tree demo-shop-pay lead shop-payment-step shop 'Payment step')"
+  tm new-window -d -t shop: -n card -c "$HOME/code/shop" "$(cmd_in_tree demo-shop-card worker shop-payment-step-card-form shop-payment-step 'Card form')"
 }
 
 backdate() {  # make the "since you last typed" column read like a working day
-  local ages="demo-sf-web:8 demo-sf-api:134 demo-pay:1022 demo-docs:41 demo-mob:362" a sid sec f
+  local ages="demo-sf-web:8 demo-sf-api:134 demo-pay:1022 demo-docs:41 demo-mob:362 demo-shop-main:95 demo-shop-cart:12 demo-shop-pay:30 demo-shop-card:4" a sid sec f
   for a in $ages; do
     sid=${a%%:*}; sec=${a##*:}
     f=$(grep -l -F "$sid" "$TA_STATE_DIR"/*.tsv 2>/dev/null | head -1)
@@ -236,7 +280,7 @@ backdate() {  # make the "since you last typed" column read like a working day
     printf '%s\n' $(( $(date +%s) - sec )) >"$TA_STATE_DIR/prompt/$(basename "${f%.tsv}")"
   done
   # the chats that are open started a while ago, so --timeline draws them as bars and not as a dot at "now"
-  local began="demo-sf-web:5700 demo-sf-api:10800 demo-pay:15300 demo-docs:3600 demo-mob:8400" now h="$TA_STATE_DIR/history.tsv"
+  local began="demo-sf-web:5700 demo-sf-api:10800 demo-pay:15300 demo-docs:3600 demo-mob:8400 demo-shop-main:7000 demo-shop-cart:4200 demo-shop-pay:3600 demo-shop-card:1500" now h="$TA_STATE_DIR/history.tsv"
   now=$(date +%s)
   for a in $began; do
     awk -F'\t' -v OFS='\t' -v sid="${a%%:*}" -v t=$(( now - ${a##*:} )) '$2 == "start" && $3 == sid { $1 = t } { print }' "$h" >"$h.new" && mv "$h.new" "$h"

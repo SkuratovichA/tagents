@@ -3,6 +3,7 @@
 /** One thing done to the dashboard at `at` milliseconds into a recording: keys typed into it, or a line sent to a fake agent. */
 export type Step = { readonly at: number } & (
   | { readonly keys: readonly string[] }
+  | { readonly raw: string }
   | { readonly ctl: readonly [window: string, command: string] }
 )
 
@@ -16,15 +17,21 @@ export interface SceneDef {
 const down = (at: number, count: number, every = 350): Step[] =>
   Array.from({ length: count }, (_, step) => ({ at: at + step * every, keys: ['Down'] }))
 
+/** A right click at a screen cell, as the terminal sends it: the press and the release, 1-based column and row. */
+const rightClick = (at: number, col: number, row: number): Step => ({
+  at,
+  raw: `\x1b[<2;${col};${row}M\x1b[<2;${col};${row}m`,
+})
+
 export const SCENES: readonly SceneDef[] = [
   {
     // the list as it is, an agent that stops to ask, and the cursor going to it
     id: 'hero',
-    until: 11_000,
+    until: 12_000,
     steps: [
       { at: 1_500, ctl: ['api', "permit 'pnpm test --filter api'"] },
-      ...down(3_500, 8),
-      { at: 7_000, keys: ['Enter'] },
+      ...down(3_500, 12),
+      { at: 8_500, keys: ['Enter'] },
     ],
   },
   {
@@ -41,6 +48,16 @@ export const SCENES: readonly SceneDef[] = [
     id: 'new-chat',
     until: 9_000,
     steps: [...down(1_000, 5), { at: 3_500, keys: ['C-n'] }],
+  },
+  {
+    // a project: its header is its main chat, a lead hangs under it and a worker under the lead; a right click on the header opens the chat's menu, and enter on it opens the main chat beside the list
+    id: 'project',
+    until: 8_000,
+    steps: [
+      rightClick(2_000, 8, 9),
+      { at: 4_500, keys: ['Escape'] },
+      { at: 6_000, keys: ['Enter'] },
+    ],
   },
   {
     // closed sessions, and one of them resumed
