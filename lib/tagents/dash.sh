@@ -183,6 +183,10 @@ dash() {
   kb f2           "$ask($SELF --act rename {1} {3} {4})"
   kb "$K_DIR"     "$ask($SELF --act dir {1} {3} {4} {5})"
   kb "$K_PROJECT" "$ask($SELF --act project {1} {3} {4} {5})$after"
+  kb "$K_LEAD"    "$ask($SELF --act lead {1} {3} {4} {5})$after"
+  # THE RIGHT-CLICK MENU is a tmux display-menu, and a popup list cannot show one (a menu issued from inside a popup is drawn and takes no key: spiked on tmux 3.8), so there the click opens the ? window, which lists the same keys.
+  if [ "$mode" = popup ]; then kb right-click "$ask($SELF --act keys {1} {3} {4} {5})$after"
+  else kb right-click "execute-silent($SELF --menu {1} {3} {4} {5} {2})"; fi
   kb "$K_UNDOCK"  "execute-silent($SELF --act undock {1})+$reload"
   kb "$K_KILL"    "$ask($SELF --act kill {1} {3} {4})"
   kb "$K_NEW"     "$ask($SELF --act new {1} {3} {4} {5})$after"

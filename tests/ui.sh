@@ -531,9 +531,11 @@ has "the two that cannot be run from here are still listed" "ctrl-q" "$TABLE"
 has "...both of them"                                       "esc"    "$TABLE"
 # The verb column exactly as the spec has it (dashboard-keys, "Table of keys"): the spec's order, a leading colon on what the list runs itself, :none on the ? line and :quit on the esc line.
 ok "the verbs come in the spec's order, then the esc line" \
-   "open beside new pick shell goto send rename undock kill :tree :preview :refresh :columns :usage :closed :none :quit :order dir :collapse project :quit" \
+   "open beside new pick shell goto send rename undock kill :tree :preview :refresh :columns :usage :closed :none :quit :order dir :collapse project lead :none :quit" \
    "$(run --keys | cut -f2 | paste -s -d ' ' -)"
 
+ok "the new-lead verb is on ctrl-z, a key that needs no Alt" "ctrl-z" "$(run --keys | LC_ALL=C awk -F'\t' '$2 == "lead" { print $1 }')"
+ok "the right-click row is listed, with no verb to run" ":none" "$(run --keys | LC_ALL=C awk -F'\t' '$1 == "right-click" { print $2 }')"
 ok "U1 the new-project verb is on +, after every other verb" "+" "$(run --keys | LC_ALL=C awk -F'\t' '$2 == "project" { print $1 }')"
 # A Mac's terminal sends Option as a character unless it is set to send it as Alt, so a default on alt- is a key its owner cannot press.
 ok "U1 no default is an alt- key" "" "$(run --keys | LC_ALL=C awk -F'\t' '$1 ~ /^alt-/ { print $2 }' | paste -s -d ' ' -)"
@@ -742,6 +744,10 @@ ok "the popup list still gets its preview" 1 \
    "$(printf '%s\n' "$POPUP" | grep -c '^--preview=' | tr -d ' ')"
 has "...beside the list, as before"        "--preview-window=right,55%,border-left,wrap" "$POPUP"
 has "...where ctrl-v is fzf's own toggle"  "--bind=ctrl-v:toggle-preview" "$POPUP"
+# A right click on a row: the sidebar draws tmux's menu for the row under the cursor; a popup cannot show one, so there it opens the ? window like the key does.
+has "the sidebar's right click draws the menu of the clicked row" "--bind=right-click:execute-silent($SELF --menu {1} {3} {4} {5} {2})" "$SIDEBAR"
+has "the popup's right click opens the ? window" "--bind=right-click:execute($SELF --act keys {1} {3} {4} {5})+abort" "$POPUP"
+has "the sidebar binds the new-lead key to the verb" "--bind=ctrl-z:execute-silent($SELF --act lead {1} {3} {4} {5})" "$SIDEBAR"
 # ctrl-a in the popup closes the list after the shell window is made; in the sidebar the list stays. Whole-line matches, so the sidebar's line cannot satisfy the popup check and the other way round.
 SHELLBIND="--bind=ctrl-a:execute-silent($SELF --act shell {1} {3} {4} {5})"
 printf '%s\n' "$POPUP" | grep -x -F -q -e "$SHELLBIND+abort"

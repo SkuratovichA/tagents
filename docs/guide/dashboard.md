@@ -119,6 +119,12 @@ All three also work on a session header with no row under it, which is how you o
 
 The directory is kept by session name, so a renamed session loses it. `tagents --new`, `--window`, `ctrl-a`, the MCP tools and a resumed chat do not read it, and neither do windows you open by hand with `prefix c`. A headless row and a row whose pane is gone belong to no session, so `ctrl-d` on them only says so; a closed row whose pane still exists is filed under its session and takes it. A saved path that was removed from disk still shows in the header while `ctrl-n` falls back.
 
+### The right-click menu
+
+A right click on a row opens a menu of what can be done to that row, drawn at the row by tmux and clickable. Every item shows its key, so the shortcut is learned by using the menu, and the key shown is the one in your config. The items follow the kind of row: a live chat gets open, join beside, go to, send a line, rename, undock and preview, then the verbs that make something (new agent, new agent on account, new lead, shell, set directory, new project), then kill. A closed chat offers resume, resume beside and forget; a headless session preview and forget; a dimmed window open, go to and close window; the header of a session the verbs that make something. The last item, `all keys`, opens the `?` window. In the prefix+a popup a menu cannot be shown, so a right click opens the `?` window there.
+
+`lead` (`ctrl-z`, `new lead` in the menu) asks for a title and a one-line brief and starts a lead under the main chat of the row's project, as `tagents spawn --role lead` does from that chat's shell. It is offered on rows of a project's session only, and says so on the status line when the main chat is not running.
+
 ### Closing things
 
 Closing a chat's pane or window is plain tmux: there are no seats and no placeholders, so `prefix+x` and `prefix+&` need no binding of tagents' own.

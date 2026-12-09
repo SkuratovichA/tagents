@@ -37,6 +37,7 @@ others are built on `STATE_DIR` and `TAB`.
 | `launch.sh` | 361 | starting an agent |
 | `projects.sh` | 478 | a tmux session as a project: its record, its main chat, forgetting it, and the chats a chat starts and ends (`spawn`, `close`) |
 | `keys.sh` | 292 | every key, and where it comes from |
+| `menu.sh` | 123 | the right-click menu of the list: its items per kind of row and where it is drawn |
 | `dash.sh` | 293 | the dashboard itself |
 
 ## How it fits together

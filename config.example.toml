@@ -131,6 +131,7 @@ closed = "ctrl-y"
 # order = "ctrl-o"    # rows by your last message, or back in window order
 # collapse = "ctrl-f" # the list as a narrow column, or wide again (cockpit)
 # project = "+"       # new project: a directory, a name and a main chat in a session of its own
+# lead = "ctrl-z"     # new lead: a title and a brief, a lead under the main chat of this row's project
 # preview = "ctrl-v"  # the preview in a window of its own
 # refresh = "ctrl-l"  # refresh now
 # columns = "ctrl-w"  # show or hide columns
