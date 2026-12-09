@@ -47,4 +47,9 @@ describe('encode', () => {
     const arrow = encode('arrow', 10, [{ t: 0, lines: [line('⎿ ok')] }])
     expect(arrow.frames[0]?.rows[0]?.[1]).toEqual([['└ ok', 0]])
   })
+
+  it('draws the braille spinner of fzf as a space, which the font does not have', () => {
+    const spinner = encode('spinner', 10, [{ t: 0, lines: [line('13/13 ⠙⠼ ok')] }])
+    expect(spinner.frames[0]?.rows[0]?.[1]).toEqual([['13/13    ok', 0]])
+  })
 })

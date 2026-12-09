@@ -84,9 +84,20 @@ describe('the recordings', () => {
       return scene ? screenAt(scene).map(textOf).join('\n') : ''
     }
     expect(last('hero')).toContain('Do you want to proceed?')
-    expect(last('project')).toContain('shop')
+    const project = last('project')
+    expect(project).toContain('ship the new checkout flow')
+    expect(project).not.toContain('new lead')
     expect(last('keys')).toContain('every key — enter runs the one you pick')
     expect(last('new-chat')).toContain('New chat')
     expect(last('closed')).toContain('Session resumed')
+  })
+
+  it('open the menu of the main chat on the header of a project, then close it', () => {
+    const scene = DEMOS.find(({ id }) => id === 'project')
+    const screens = scene
+      ? scene.frames.map((_, index) => screenAt(scene, index).map(textOf).join('\n'))
+      : []
+    expect(screens.some((screen) => screen.includes('new lead'))).toBe(true)
+    expect(screens.at(-1)).not.toContain('new lead')
   })
 })
