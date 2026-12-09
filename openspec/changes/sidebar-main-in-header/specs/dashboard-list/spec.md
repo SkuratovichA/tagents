@@ -12,11 +12,11 @@ A group whose session belongs to a project SHALL be headed by the project's name
 - **THEN** one dim header `shop` is listed and no other row of it
 
 ### Requirement: The tree of a project
-A chat whose parent address is the address of a running row of the same group SHALL be drawn under that row, with the indentation and branch glyphs of a headless child: a lead under main and a worker under its lead. The main chat is the header and has no row, so a lead SHALL be at depth 0, straight under the header, and a worker under its lead at depth 1. A lead SHALL carry `◇`. A chat whose parent is not running SHALL move up one level: a worker goes under main, at depth 0, and a lead is a plain row of its group, still with its mark. A headless child SHALL stay under the chat it belongs to, wherever that chat is drawn.
+A chat whose parent address is that of a running row of the same group SHALL be drawn under that row, with the indentation and branch glyphs of a headless child. The main chat is the header and has no row: a lead SHALL be at depth 0 and its worker at depth 1. A lead SHALL carry `◇`. A chat whose parent is not running SHALL move up one level: a worker to depth 0, a lead to a plain row of its group, still with its mark. A headless child SHALL stay under its chat, wherever that chat is drawn.
 
 #### Scenario: Main, a lead and its worker
 - **WHEN** the three run in one project
-- **THEN** the list has the header and two rows in that order, `◇` and none, the second one level in from the first, and no `◆` anywhere, in either order of the list
+- **THEN** the list has the header and two rows in that order, `◇` and none, the lead straight under the header, the worker one level in from it, and no `◆` anywhere, in either order of the list
 
 #### Scenario: Two leads
 - **WHEN** two leads hang under one main chat
@@ -31,7 +31,7 @@ A chat whose parent address is the address of a running row of the same group SH
 - **THEN** that lead is a plain row of its group with `◇`
 
 ### Requirement: The row on screen is marked
-The row of the window the viewport shows SHALL carry a `▸` in the place of the tree's dash and be drawn bold, in the tree and in a flat list, on a chat row and a dimmed window row alike. The header of a project is the one header that SHALL be marked, when the window on screen is its main chat's: its triangle turns into the `▸` and the header is drawn bold. Any other header and a child without a pane in that window SHALL NOT be marked. The mark SHALL not change the width of any row or the tally. It SHALL be taken from the window the viewport's client shows when the list is built (from `@tagents_viewport_window` when there is none, or when it shows the session `tagents`).
+The row of the window the viewport shows SHALL carry a `▸` in the place of the tree's dash and be drawn bold, in the tree and in a flat list, on a chat row and a dimmed window row alike. The header of a project SHALL be marked when that window is its main chat's; any other header and a child without a pane in that window SHALL NOT be. The mark SHALL not change the width of any row or the tally. It SHALL be taken from the window the viewport's client shows when the list is built.
 
 #### Scenario: The window on screen
 - **WHEN** the viewport shows a window that holds a chat
@@ -47,7 +47,11 @@ The row of the window the viewport shows SHALL carry a `▸` in the place of the
 
 #### Scenario: The window of a main chat
 - **WHEN** the viewport shows the window of the main chat of a project
-- **THEN** the header of the project starts with `▸` and is bold, and the line is still a header
+- **THEN** the header of the project starts with `▸` in the place of its triangle and is bold, and the line is still a header
+
+#### Scenario: No client shows the viewport
+- **WHEN** the viewport has no client, or its client shows the session `tagents`
+- **THEN** the mark is taken from `@tagents_viewport_window`
 
 ## ADDED Requirements
 
