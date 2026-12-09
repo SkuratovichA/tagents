@@ -312,6 +312,18 @@ Usage: `tagents project new <DIR> [NAME] [PROFILE] [--detach]`
 |---|---|---|---|
 | `--detach` | boolean | no | no |
 
+### project adopt
+
+makes the running tmux session SESSION a project of the same name, its home the session's saved default directory or else its path; with PANE (a pane id of that session such as %12) the Claude Code chat running there becomes the project's main chat, recorded as such, without a restart and with nothing typed into it, so it may start leads and workers with spawn from then on; without PANE a new main chat is started in a new window of the session on the account the config rules pick; it is refused with exit 1 when SESSION is not a running tmux session, is the dashboard's own session, is a project already or has the name of one, when its name is not letters, digits, - and _ (at most 40 characters, no leading dash), and when PANE is not a pane of SESSION, holds no Claude Code chat the dashboard knows, or holds one that already has a place in a project; exit 2 when the config rules ask which account and nobody can be asked, which happens only without PANE; it prints SESSION, the pane of the main chat and where it is as session:index, separated by tabs; detach (the default for a tool call) does not show or select the new window and opens no dialog
+
+Tool: `tagents_project_adopt`
+
+Usage: `tagents project adopt <SESSION> [PANE] [--detach]`
+
+| Flag | Type | Required | Repeatable |
+|---|---|---|---|
+| `--detach` | boolean | no | no |
+
 ### project list
 
 prints the projects, one per line: name, home directory, tmux session and profile, separated by tabs, and nothing when there are none

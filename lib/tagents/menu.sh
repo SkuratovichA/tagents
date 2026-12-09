@@ -25,14 +25,15 @@ menu_kind() {  # <pane> <state> <line> <session id>
 }
 
 # The items of a kind, separated by |: a verb is `verb` or `verb=label` when the row's kind words it otherwise, and `-` is a separator. The own verbs of the row come first, then the verbs that make something, and what ends a chat comes last.
-menu_items() {  # <kind> <1 when the row is in a project>
-  local lead=''
+menu_items() {  # <kind> <1 when the row is in a project> <1 when the row is the header of a plain session>
+  local lead='' adopt=''
   [ "${2:-0}" = 1 ] && lead='|lead'
+  [ "${3:-0}" = 1 ] && adopt='|adopt=make project'
   case ${1:-} in
     headless) echo "preview|-|kill=forget" ;;
     project) echo "open=start the main chat|-|project|-|kill=forget project" ;;
     window) echo "open|goto|-|kill=close window" ;;
-    group) echo "open|goto|-|new|pick$lead|shell|dir|project" ;;
+    group) echo "open|goto|-|new|pick$lead|shell|dir|project$adopt" ;;
     main) echo "open|beside|goto|send|rename|undock|preview|-|new|pick|lead|shell|dir|project|-|kill" ;;
     mainclosed) echo "open=resume|beside=resume beside|-|lead|-|kill=forget" ;;
     closed) echo "open=resume|beside=resume beside|-|kill=forget" ;;
@@ -56,6 +57,7 @@ menu_label() {  # <verb> -> the label
     shell) echo shell ;;
     dir) echo "set directory" ;;
     project) echo "new project" ;;
+    adopt) echo "make project" ;;
     kill) echo kill ;;
     keys) echo "all keys" ;;
   esac
@@ -72,14 +74,16 @@ menu_dq() {
 # THE ARGUMENTS OF display-menu AFTER ITS POSITION, one per line: the name, the shortcut (none) and the command of each item, a separator being three empty lines. Printed rather than run so tests read them without a client. The row travels in every command as the fields the key bindings pass; a header is told by the triangle alone, which is all act() looks for in the line.
 menu_argv() {  # <port> <list pane> <pane> <state> <sid> <dir> <line>
   local port=${1:-} lp=${2:-} pane=${3:-} state=${4:-} sid=${5:-} dir=${6:-} line=${7:-}
-  local kind inproj=0 spec tok verb label var key w=0 hdr='' toks
+  local kind inproj=0 plain=0 spec tok verb label var key w=0 hdr='' toks
   kind=$(menu_kind "$pane" "$state" "$line" "$sid")
   case $kind in group|live)
     [ -n "$(project_of_session "$(row_session "$pane")")" ] && inproj=1 ;;
   esac
+  # make project is for the header of a tmux session that is not a project: not for the group of closed chats, whose key is no pane of a session.
+  [ "$kind" = group ] && [ "$inproj" = 0 ] && [ -n "$(row_session "$pane")" ] && plain=1
   case $kind in group|main|mainclosed) hdr='▾' ;; esac
   resolve_keys
-  spec="$(menu_items "$kind" "$inproj")|-|keys"
+  spec="$(menu_items "$kind" "$inproj" "$plain")|-|keys"
   IFS='|' read -r -a toks <<EOF2
 $spec
 EOF2

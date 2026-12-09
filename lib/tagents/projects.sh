@@ -91,17 +91,33 @@ project_launch() {  # <name> <home> <session> <profile> [sid]
   [ -n "$PROJECT_PANE" ]
 }
 
+# Says why <name> cannot be a project's name and fails, or succeeds: letters, digits, - and _, at most $PROJECT_NAME_MAX, no leading dash.
+project_name_ok() {  # <name>
+  case $1 in
+    ""|*[!A-Za-z0-9_-]*) project_refuse "tagents: a project name is letters, digits, - and _ only: \"$1\""; return 1 ;;
+    -*) project_refuse "tagents: a project name does not start with a dash: \"$1\""; return 1 ;;
+  esac
+  [ "${#1}" -le "$PROJECT_NAME_MAX" ] || { project_refuse "tagents: a project name is at most $PROJECT_NAME_MAX characters"; return 1; }
+}
+
+# The account the config rules pick for a new chat in <home>, printed (empty when no profile is configured). Status 2 with the profiles named on standard error when the rules ask and nobody can be asked.
+project_profile() {  # <home> <session>
+  local prof
+  prof=$(profile_for "$1" "$2") || prof=""
+  if [ "$prof" = ask ]; then
+    echo "tagents: the config asks which account $1 runs on; name one of: $(cfg_children claude.profiles | paste -sd' ' -)" >&2
+    return 2
+  fi
+  printf '%s' "$prof"
+}
+
 # `tagents project new [--detach] <dir> [name] [profile]`. Exit 0 done, 1 refused, 2 the config asks which account and nobody can be asked. Prints the name, the pane and where it is.
 project_new() {  # <dir> [name] [profile]
   local dir=${1:-} name=${2:-} prof=${3:-} home sess idx
   [ -n "$dir" ] || { echo "usage: tagents project new <dir> [name] [profile]" >&2; return 1; }
   home=$(abs_dir "$dir") || { project_refuse "tagents: $dir is not a directory"; return 1; }
   [ -n "$name" ] || name=$(basename "$home" | LC_ALL=C tr -c 'A-Za-z0-9_\n-' '-' | cut -c1-$PROJECT_NAME_MAX)
-  case $name in
-    ""|*[!A-Za-z0-9_-]*) project_refuse "tagents: a project name is letters, digits, - and _ only: \"$name\""; return 1 ;;
-    -*) project_refuse "tagents: a project name does not start with a dash: \"$name\""; return 1 ;;
-  esac
-  [ "${#name}" -le "$PROJECT_NAME_MAX" ] || { project_refuse "tagents: a project name is at most $PROJECT_NAME_MAX characters"; return 1; }
+  project_name_ok "$name" || return 1
   [ -z "$(project_get "$name")" ] || { project_refuse "tagents: $name is a project already"; return 1; }
   [ ! -e "$STATE_DIR/briefs/$name.md" ] || { project_refuse "tagents: $name is the address of a chat that was started before, and its brief is kept"; return 1; }
   sess=$name
@@ -113,11 +129,7 @@ project_new() {  # <dir> [name] [profile]
   if [ -n "$prof" ]; then
     profile_exists "$prof" || { project_refuse "tagents: no claude profile \"$prof\" in $CONFIG_FILE"; return 1; }
   else
-    prof=$(profile_for "$home" "$sess") || prof=""
-    if [ "$prof" = ask ]; then
-      echo "tagents: the config asks which account $home runs on; name one of: $(cfg_children claude.profiles | paste -sd' ' -)" >&2
-      return 2
-    fi
+    prof=$(project_profile "$home" "$sess") || return 2
   fi
   project_launch "$name" "$home" "$sess" "$prof" || { project_refuse "tagents: could not start the main chat of $name"; return 1; }
   session_dir_set "$sess" "$home"
@@ -128,6 +140,46 @@ project_new() {  # <dir> [name] [profile]
   notice "tagents: project $name ($sess)"
   printf '%s\t' "$name"
   window_line "$PROJECT_PANE" "$sess" "$idx"
+}
+
+# `tagents project adopt [--detach] <session> [pane]`: a running tmux session becomes the project of its own name, in the session's saved directory else its path. With <pane>, the running chat there becomes the main chat without being touched; without, a new main chat starts in a new window of the session. Exit 0 done, 1 refused, 2 the config asks which account and nobody can be asked. Prints the name, the pane and where it is.
+project_adopt() {  # <session> [pane]
+  local sess=${1:-} pane=${2:-} home sid prof="" idx cfgd hascfg live
+  [ -n "$sess" ] || { echo "usage: tagents project adopt [--detach] <session> [pane]" >&2; return 1; }
+  tmux has-session -t "=$sess" 2>/dev/null || { project_refuse "tagents: $sess is not a running tmux session"; return 1; }
+  session_is_cockpit "$sess" && { project_refuse "tagents: $sess is the dashboard's own session"; return 1; }
+  if [ -n "$(project_of_session "$sess")" ] || [ -n "$(project_get "$sess")" ]; then
+    project_refuse "tagents: $sess is a project already"
+    return 1
+  fi
+  project_name_ok "$sess" || return 1
+  home=$(session_dir "$sess")
+  [ -n "$home" ] || home=$(tmux display -p -t "=$sess:" '#{session_path}' 2>/dev/null)
+  home=$(abs_dir "$home") || { project_refuse "tagents: the directory of $sess is gone"; return 1; }
+  if [ -n "$pane" ]; then
+    tmux list-panes -s -t "=$sess" -F '#{pane_id}' 2>/dev/null | grep -Fxq -- "$pane" || { project_refuse "tagents: $pane is not a pane of $sess"; return 1; }
+    live=$(live_set)
+    IFS="$US" read -r sid _ _ cfgd hascfg < <(rec_row "$pane")
+    case $live in *" $pane "*) ;; *) sid="" ;; esac
+    [ -n "$sid" ] || { project_refuse "tagents: $pane holds no Claude chat tagents knows"; return 1; }
+    if tree_read "$sid" && [ -n "$TR_ROLE" ]; then project_refuse "tagents: the chat in $pane is the $TR_ROLE of $TR_PROJECT already"; return 1; fi
+    prof=$(resume_profile "${cfgd:-}" "${hascfg:-0}" "$home" "$sess")
+    case $prof in ask|dir:*) prof="" ;; esac
+    tree_put "$sid" main "$sess" "$sess" "" "" || { project_refuse "tagents: could not write the tree record of $sess"; return 1; }
+    project_put "$sess" "$home" "$sess" "$prof" || { rm -f "$STATE_DIR/tree/$sid"; project_refuse "tagents: could not record the project $sess"; return 1; }
+  else
+    prof=$(project_profile "$home" "$sess") || return 2
+    project_launch "$sess" "$home" "$sess" "$prof" || { project_refuse "tagents: could not start the main chat of $sess"; return 1; }
+    session_dir_set "$sess" "$home"
+    project_put "$sess" "$home" "$sess" "$prof"
+    pane=$PROJECT_PANE
+    [ -n "$LAUNCH_DETACH" ] || open_agent "$pane"
+    resurrect_soon
+  fi
+  idx=$(tmux display -p -t "$pane" '#{window_index}' 2>/dev/null)
+  notice "tagents: project $sess"
+  printf '%s\t' "$sess"
+  window_line "$pane" "$sess" "$idx"
 }
 
 # Enter on a project whose session is gone: the session comes back with the main chat resumed from its last session, or a new one named after the project when none is left.
@@ -231,6 +283,47 @@ ask_project() {  # <the row's directory>
 set_new_project() {  # <the row's directory>
   prompt 14 --ask-project "${1:-}" && return 0
   ask_project "${1:-}"
+}
+
+# The chats of <session> that can become its project's main chat, one per line: the pane, a tab and the name the list shows for it. A chat that has a place in a project already is left out.
+adopt_chats() {  # <session>
+  local live p sid nm
+  live=$(live_set)
+  for p in $(tmux list-panes -s -t "=${1:-}" -F '#{pane_id}' 2>/dev/null); do
+    case $live in *" $p "*) ;; *) continue ;; esac
+    sid=$(pane_sid "$p")
+    [ -n "$sid" ] || continue
+    if tree_read "$sid" && [ -n "$TR_ROLE" ]; then continue; fi
+    nm=$(label_for "$sid" "$p")
+    if [ -z "$nm" ]; then
+      nm=$(untitle_of "$(tmux display -p -t "$p" '#{pane_title}' 2>/dev/null)")
+      host_title "$nm" && nm=""
+    fi
+    [ -n "$nm" ] || nm=$(basename "$(tmux display -p -t "$p" '#{pane_current_path}' 2>/dev/null)")
+    printf '%s\t%s\n' "$p" "$nm"
+  done
+}
+
+# The menu item make project: which chat of <session> becomes the main chat of the project the session turns into, or a new one.
+ask_adopt() {  # <session>
+  local sess=${1:-} out rc pane
+  # fzf exits 1 when nothing matches; only a pick (0) goes on.
+  out=$({ adopt_chats "$sess"; printf -- '-\tnew main chat\n'; } |
+    fzf --height=100% --layout=reverse --no-info --delimiter="$TAB" --with-nth=2 --prompt='main chat> ' \
+        --header="$sess becomes a project · enter picks its main chat, a running chat is not restarted · esc cancels")
+  rc=$?
+  [ "$rc" = 0 ] && [ -n "$out" ] || return 0
+  pane=${out%%$TAB*}
+  if [ "$pane" = - ]; then project_adopt "$sess" >/dev/null; else project_adopt "$sess" "$pane" >/dev/null; fi
+}
+
+# The menu item's entry: the picker as a popup, inline when there is none.
+set_adopt() {  # <the header's pane>
+  local sess
+  sess=$(row_session "${1:-}")
+  [ -n "$sess" ] || return 0
+  prompt 14 --ask-adopt "$sess" && return 0
+  ask_adopt "$sess"
 }
 
 # The project of a row of the list and the pane of its main chat, as `project<TAB>pane`. A row in no project, and a project whose main chat is not running, are said on the status line and give status 1.
@@ -510,16 +603,18 @@ EOF
   return $failed
 }
 
-# The bare verb: `tagents project new|forget …`.
+# The bare verb: `tagents project new|adopt|forget|list …`.
 project_cmd() {
   local what=${1:-}
   [ $# -eq 0 ] || shift
   case $what in
     new)    if [ "${1:-}" = --detach ]; then LAUNCH_DETACH=1; shift; fi
             project_new "$@" ;;
+    adopt)  if [ "${1:-}" = --detach ]; then LAUNCH_DETACH=1; shift; fi
+            project_adopt "$@" ;;
     forget) project_forget "${1:-}" ;;
     list)   project_list ;;
-    *)      echo "usage: tagents project new [--detach] <dir> [name] [profile] | tagents project forget <name> | tagents project list" >&2
+    *)      echo "usage: tagents project new [--detach] <dir> [name] [profile] | tagents project adopt [--detach] <session> [pane] | tagents project forget <name> | tagents project list" >&2
             return 1 ;;
   esac
 }

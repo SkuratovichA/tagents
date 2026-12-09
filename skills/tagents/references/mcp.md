@@ -580,6 +580,42 @@ Prints which account profile the config rules pick for DIR (and the tmux SESSION
 }
 ```
 
+### tagents_project_adopt
+
+Makes the running tmux session SESSION a project of the same name, its home the session's saved default directory or else its path; with PANE (a pane id of that session such as %12) the Claude Code chat running there becomes the project's main chat, recorded as such, without a restart and with nothing typed into it, so it may start leads and workers with spawn from then on; without PANE a new main chat is started in a new window of the session on the account the config rules pick; it is refused with exit 1 when SESSION is not a running tmux session, is the dashboard's own session, is a project already or has the name of one, when its name is not letters, digits, - and _ (at most 40 characters, no leading dash), and when PANE is not a pane of SESSION, holds no Claude Code chat the dashboard knows, or holds one that already has a place in a project; exit 2 when the config rules ask which account and nobody can be asked, which happens only without PANE; it prints SESSION, the pane of the main chat and where it is as session:index, separated by tabs; detach (the default for a tool call) does not show or select the new window and opens no dialog.
+
+#### Inputs
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `session` | string | yes |  |
+| `pane` | string | no |  |
+| `detach` | boolean | no |  |
+
+#### Input schema
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "session": {
+      "type": "string"
+    },
+    "pane": {
+      "type": "string"
+    },
+    "detach": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "required": [
+    "session"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### tagents_project_forget
 
 Drops the record of the project NAME, whose tmux session is gone: the session's saved directory, the transcripts and the chats' tree files stay, and the dashboard no longer lists the project; it is refused with exit 1 when there is no such project or its session is still up, so close it first; prints nothing and exits 0 when done.

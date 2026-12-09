@@ -1,0 +1,23 @@
+## ADDED Requirements
+
+### Requirement: A running session can become a project
+`tagents project adopt [--detach] SESSION [PANE]` SHALL record the running tmux session SESSION as the project of the same name, with the session's saved default directory, else its path, as home. With PANE it SHALL file the chat running there as the main chat in `tree/<session id>` and neither restart it nor type into it; without PANE it SHALL start a new main chat in a new window of the session. It SHALL print the name, the pane and where it is, tab-separated.
+
+#### Scenario: A running chat becomes the main chat
+- **WHEN** `tagents project adopt shop %12` runs and `%12` is a pane of the running session `shop` that holds a chat with no place in a project
+- **THEN** `projects.tsv` has a line for `shop`, `tree/<session id of %12>` has role `main` and address `shop`, and no window is opened and nothing is started
+
+#### Scenario: The adopted chat is the main chat everywhere
+- **WHEN** `tagents spawn --role lead` runs from the shell of the adopted chat
+- **THEN** it is accepted as from a main chat, and `tagents tree` lists the chats below it
+
+#### Scenario: A new main chat
+- **WHEN** `tagents project adopt shop` runs with no pane
+- **THEN** a new window of `shop` runs a new main chat named `shop`, in the session's home, and the session's default directory is that home
+
+### Requirement: What adopt refuses
+`tagents project adopt` SHALL exit 1 and change nothing when SESSION is not a running tmux session, is the dashboard's own session, is a project's session or the name of a project, or is not a project name; and when PANE is not a pane of SESSION, holds no running chat the dashboard knows, or holds a chat that already has a role.
+
+#### Scenario: A chat that is a lead
+- **WHEN** PANE holds a chat whose tree record says `lead`
+- **THEN** the call exits 1, names the role, and writes no record

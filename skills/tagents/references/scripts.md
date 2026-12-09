@@ -136,6 +136,23 @@ stays worth reacting to.
                           NAME-p. Exits 0 done, 1 refused, 2 when the rules say
                           "ask" and nobody can be asked. Prints NAME, the pane
                           and where it is, TAB-separated
+  tagents project adopt [--detach] SESSION [PANE]
+                          make a running tmux session a project of its own name,
+                          its home the session's saved directory or else its
+                          path. With PANE, the Claude chat running there becomes
+                          the main chat, without a restart and without typing
+                          into it; without, a new main chat starts in a new
+                          window of the session on the account the rules pick.
+                          Refused (exit 1) when SESSION is not running, is the
+                          dashboard's own session, is a project or has the name
+                          of one, when its name is not letters, digits, - and _
+                          (at most 40, no leading dash), and when PANE is not a
+                          pane of SESSION, holds no chat tagents knows, or holds
+                          one with a place in a project already. Exit 2 when the
+                          rules say "ask" and nobody can be asked. Prints NAME,
+                          the pane and where it is, TAB-separated. In the list,
+                          the right-click menu of a plain session's header
+                          offers it as "make project"
   tagents project forget NAME
                           drop the record of a project whose session is gone;
                           the session, its transcripts and its saved directory
