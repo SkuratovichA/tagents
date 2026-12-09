@@ -309,6 +309,7 @@ act() {
             if [ -n "$saved" ]; then new_agent_pick "$saved" "$nsess" exact; else new_agent_pick "$dir" "$nsess"; fi ;;
     dir)    set_session_dir "$pane" "$dir" ;;
     project) set_new_project "$dir" ;;
+    adopt)  set_adopt "$pane" ;;
     lead)   new_lead "$pane" ;;
     shell)  new_shell "$dir" "$(row_session "$pane")" ;;
     undock) undock "$pane" ;;

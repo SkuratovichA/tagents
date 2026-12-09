@@ -107,6 +107,14 @@ tree_read() {  # <session id>
   return 0
 }
 
+# The place of a chat in its project written to tree/<sid>, the line the hook writes for a chat started with TA_ROLE: the file appears whole or not at all.
+tree_put() {  # <session id> <role> <project> <address> <parent> <title>
+  local dir="$STATE_DIR/tree"
+  mkdir -p "$dir" || return 1
+  printf '%s\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5:-}" "${6:-}" >"$dir/.$1.$$" || { rm -f "$dir/.$1.$$"; return 1; }
+  mv -f "$dir/.$1.$$" "$dir/$1" || { rm -f "$dir/.$1.$$"; return 1; }
+}
+
 # Running right now, by session id: resuming re-registers a conversation under
 # a new pane and the old record lingers, so the id is what settles whether a
 # conversation is already up — never the pane.

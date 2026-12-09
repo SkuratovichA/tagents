@@ -854,6 +854,23 @@ run_hook "$HOOK" "$S" "$(payload Stop)"
 ok "no tree/ directory" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
 ok "...the record is written all the same" 7 "$(nf "$S/7.tsv")"
 
+t "t4b. /clear of an adopted chat (a tree record, no TA_ROLE) carries the place to the new id"
+fresh "$S"; mkdir -p "$S/tree"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')"
+printf 'main\tp\tp\t\t\n' >"$S/tree/sid-1"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-2"}')"
+ok "AC1 the new id has the same record" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-2" 2>/dev/null)"
+ok "AC1 ...the old one is kept and no temp file is left" "main${TAB}p${TAB}p${TAB}${TAB} 0" "$(cat "$S/tree/sid-1") $(ls -A "$S/tree" | grep -c '^\.')"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-3"}')"
+ok "AC1 a second clear carries it on from the pane's last id" "main${TAB}p${TAB}p${TAB}${TAB}" "$(cat "$S/tree/sid-3" 2>/dev/null)"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup","session_id":"sid-4"}')"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"resume","session_id":"sid-5"}')"
+ok "AC2 a startup and a resume in the pane inherit nothing" "no no" "$([ -e "$S/tree/sid-4" ] && echo yes || echo no) $([ -e "$S/tree/sid-5" ] && echo yes || echo no)"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"clear","session_id":"sid-2"}')"
+ok "AC3 a chat with no place, cleared, gets none" 0 "$([ -e "$S/tree" ] && echo 1 || echo 0)"
+
 t "t5. a chat started by a parent files its parent and its title, the fifth field"
 fresh "$S"
 run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a "TA_TITLE=the title"
@@ -861,6 +878,13 @@ ok "E5 tree/sid-1 is role, project, address, parent and title" "worker${TAB}p${T
 fresh "$S"
 run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a
 ok "E6 without TA_TITLE the line ends in an empty fifth field" "worker${TAB}p${TAB}p-a-b${TAB}p-a${TAB}" "$(cat "$S/tree/sid-1" 2>/dev/null)"
+
+t "t5b. tree_put and the hook write one format: the same five values give the same bytes"
+fresh "$S"
+run_hook "$HOOK" "$S" "$(payload SessionStart '{"source":"startup"}')" TA_ROLE=worker TA_PROJECT=p TA_ADDR=p-a-b TA_PARENT=p-a "TA_TITLE=the title"
+STATE_DIR=$S bash -c '. "$1"; tree_put sid-put worker p p-a-b p-a "the title"' _ "$HERE/../lib/tagents/state.sh" 2>/dev/null
+ok "tree_put wrote its file" yes "$([ -s "$S/tree/sid-put" ] && echo yes || echo no)"
+ok "the two files are identical byte for byte" 0 "$(cmp -s "$S/tree/sid-1" "$S/tree/sid-put"; echo $?)"
 ok "...and has five fields" 5 "$(awk -F"$TAB" '{ print NF }' "$S/tree/sid-1")"
 
 t "u. a finished call keeps its argument, and a path in it is short"

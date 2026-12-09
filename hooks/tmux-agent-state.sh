@@ -863,6 +863,11 @@ fi
 # SessionStart the key is only ever a pane after the guard above proved the
 # record in it is ours, and at SessionStart the conversation really is starting
 # in that pane.
+# THE SESSION THIS PANE RAN BEFORE, for /clear of a chat that has a place in a project but was not started with it in its environment (an adopted one): the record below overwrites it, so it is read first. Only a clear of a pane chat with no TA_ROLE asks.
+prevsid=
+if [ "$event" = SessionStart ] && [ "$esub" = clear ] && [ -z "${TA_ROLE:-}" ] && [ -z "$parkey" ] && [ "$headless" = 0 ] && [ -r "$dir/$key.tsv" ]; then
+  IFS="$(printf '\t')" read -r _ _ prevsid _ <"$dir/$key.tsv"
+fi
 tmpf="$dir/.$key.$$"
 if [ -n "$parkey" ]; then
   # A CHILD: the headless layout plus the two fields that say whose it is.
@@ -899,6 +904,13 @@ elif printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     case $sid in */*) ;; *)
       mkdir -p "$dir/tree" 2>/dev/null &&
         printf '%s\t%s\t%s\t%s\t%s\n' "$TA_ROLE" "${TA_PROJECT:-}" "${TA_ADDR:-}" "${TA_PARENT:-}" "${TA_TITLE:-}" >"$dir/tree/.$sid.$$" 2>/dev/null &&
+        { mv -f "$dir/tree/.$sid.$$" "$dir/tree/$sid" 2>/dev/null || rm -f "$dir/tree/.$sid.$$"; } ;;
+    esac
+  fi
+  # The same place for the id /clear gave a chat of this pane that has one but no TA_ROLE (an adopted main chat): the record of the id it replaced is copied, whole. A startup or a resume in the pane is another chat and inherits nothing.
+  if [ -n "$prevsid" ] && [ -n "$sid" ] && [ "$prevsid" != "$sid" ] && [ ! -e "$dir/tree/$sid" ] && [ -r "$dir/tree/$prevsid" ]; then
+    case $sid$prevsid in */*) ;; *)
+      cp "$dir/tree/$prevsid" "$dir/tree/.$sid.$$" 2>/dev/null &&
         { mv -f "$dir/tree/.$sid.$$" "$dir/tree/$sid" 2>/dev/null || rm -f "$dir/tree/.$sid.$$"; } ;;
     esac
   fi

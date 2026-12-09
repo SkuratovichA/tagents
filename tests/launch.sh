@@ -1477,5 +1477,169 @@ tm kill-session -t =mcpwork >/dev/null 2>&1
 mcp_calls "$OUT/m2g.jsonl" "$(mcp_req 2 tagents_project_forget name mcpwork)"
 ok "M2 ...and once the session is gone, exit 0 and the record is dropped" "0 0" "$(mcp_field "$OUT/m2g.jsonl" 2 exit) $(run project list 2>/dev/null | grep -c "^mcpwork$TAB")"
 
+# ---------------------------------------------------------------------------
+t "AD1-AD6. project adopt: a running session becomes a project"
+# ---------------------------------------------------------------------------
+# <session> <sid> <state>: a window of the session running the stub, its record, the pane in AD_PANE
+adchat() {
+  AD_PANE=$(tm new-window -d -t "=$1:" -P -F '#{pane_id}' -c "$ROOT" "$BIN/claude" 2>/dev/null)
+  printf '%s\t%s\t%s\t%s\t\t\t%s\n' "$(date +%s)" "${3:-working}" "$2" "$ROOT" "${4:-$HOME/.claude-personal}" >"$STATE/${AD_PANE#%}.tsv"
+}
+# A fzf that lists nothing itself: it files what a picker was given ($OUT/fzfspy.picker, $OUT/fzfspy.account) and answers with $FZFSPY_PICK (nothing, status 1, when unset) or the account personal.
+mkdir -p "$ROOT/fzfspy"
+cat >"$ROOT/fzfspy/fzf" <<'SPY'
+#!/bin/sh
+case "$*" in
+  *'account> '*) cat >"$OUT/fzfspy.account"; echo personal; exit 0 ;;
+  *'main chat> '*) cat >"$OUT/fzfspy.picker"; [ -n "$FZFSPY_PICK" ] || exit 1; printf '%s\n' "$FZFSPY_PICK"; exit 0 ;;
+esac
+exit 1
+SPY
+chmod +x "$ROOT/fzfspy/fzf"
+adlen() { wc -l <"$PJF" | tr -d ' '; }
+AD1="$ROOT/personal/ad1"; mkdir -p "$AD1"
+AD2="$ROOT/personal/ad2"; mkdir -p "$AD2"
+tm new-session -d -s adplain -c "$AD1" 2>/dev/null
+tm new-session -d -s adnew -c "$AD2" 2>/dev/null
+tm new-session -d -s 'ad bad' -c "$AD1" 2>/dev/null
+tm new-session -d -s adcock -c "$AD1" 2>/dev/null
+tm set-option -t =adcock: @tagents_cockpit 1 2>/dev/null
+adchat adplain sid-ad-1; ADC=$AD_PANE
+adchat adplain sid-ad-role; ADR=$AD_PANE
+mkdir -p "$STATE/tree"; printf 'lead\tapp\tapp-ad-role\tapp\tad role\n' >"$STATE/tree/sid-ad-role"
+ADSH=$(tm new-window -d -t =adplain: -P -F '#{pane_id}' -c "$ROOT" 2>/dev/null)
+# a pane whose record exists but whose chat is not running (a shell holds it)
+ADDEAD=$(tm new-window -d -t =adplain: -P -F '#{pane_id}' -c "$ROOT" sleep 300 2>/dev/null)
+printf '%s\t%s\t%s\t%s\t\t\t%s\n' "$(date +%s)" working sid-ad-dead "$ROOT" "$HOME/.claude-personal" >"$STATE/${ADDEAD#%}.tsv"
+# a chat on a Claude config dir that no profile names
+adchat adplain sid-ad-nocfg working "$HOME/.claude-nobody"; ADNC=$AD_PANE
+# a session whose directory is gone, and one whose name is the address of a chat with a kept brief
+ADGONE="$ROOT/personal/adgone"; mkdir -p "$ADGONE"
+tm new-session -d -s adgone -c "$ADGONE" 2>/dev/null
+rmdir "$ADGONE"
+tm new-session -d -s adbrief -c "$AD1" 2>/dev/null
+mkdir -p "$STATE/briefs"; : >"$STATE/briefs/adbrief.md"
+sleep 1
+n=$(adlen); w=$(tm list-windows -a -F x | wc -l | tr -d ' ')
+ad_refused() {  # <name> <message part> <args…>
+  local name=$1 part=$2; shift 2
+  run project adopt "$@" >/dev/null 2>"$OUT/ad.err"; rc=$?
+  ok "AD1 $name: exit 1" 1 "$rc"
+  has "AD1 ...says why" "$part" "$(cat "$OUT/ad.err")"
+}
+ad_refused "a session that is not running" "nosuchsess is not a running tmux session" nosuchsess
+ad_refused "the dashboard's own session" "is the dashboard's own session" adcock
+ad_refused "a session that is a project already" "app is a project already" app
+ad_refused "a name with a space" "letters, digits, - and _ only" 'ad bad'
+ad_refused "a pane of another session" "$SPM is not a pane of adplain" adplain "$SPM"
+ad_refused "a pane with no chat" "holds no Claude chat" adplain "$ADSH"
+ad_refused "a chat that has a place already" "is the lead of app already" adplain "$ADR"
+ad_refused "a pane whose record exists but whose chat is not running" "holds no Claude chat" adplain "$ADDEAD"
+ad_refused "a chat on a config dir no profile names" "$HOME/.claude-nobody, which no profile names" adplain "$ADNC"
+ad_refused "a session whose directory is gone" "the directory of adgone is gone" adgone
+ad_refused "a name that is the address of a chat with a kept brief" "its brief is kept" adbrief
+ok "AD1 no refusal wrote a record, a tree file or a window" "$n $w no" "$(adlen) $(tm list-windows -a -F x | wc -l | tr -d ' ') $([ -e "$STATE/tree/sid-ad-1" ] && echo yes || echo no)"
+
+# with a pane
+clear_out
+adline=$(run project adopt adplain "$ADC" 2>"$OUT/ad2.err"); rc=$?
+ok "AD2 exit 0" 0 "$rc"
+ok "AD2 stdout is the name, the pane and where it is" "adplain${TAB}$ADC${TAB}adplain:$(tm display -p -t "$ADC" '#{window_index}' 2>/dev/null)" "$adline"
+ok "AD2 the record: the directory the chat runs in as home (not the session's path $AD1), the chat's account" "adplain${TAB}$ROOT${TAB}adplain${TAB}personal" "$(grep '^adplain'"$TAB" "$PJF")"
+ok "AD2 the tree record of the chat is the main chat's" "main${TAB}adplain${TAB}adplain${TAB}${TAB}" "$(cat "$STATE/tree/sid-ad-1")"
+ok "AD2 no temporary tree file is left" 0 "$(ls -A "$STATE/tree" | grep -c '^\.')"
+ok "AD2 nothing was started and no window opened" "0 $w" "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ') $(tm list-windows -a -F x | wc -l | tr -d ' ')"
+adm=$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$ADC" working sid-ad-1 "$ROOT" '▾ adplain' | awk 'NR % 3 == 1' | tr -s ' ' | paste -sd'|' -)
+has "AD2 the header's menu is the main chat's" "send a line ctrl-e" "$adm"
+has "AD2 ...with new lead" "new lead ctrl-z" "$adm"
+hasnt "AD2 ...and no make project" "make project" "$adm"
+adl=$(TA_COLS=130 run --list)
+ok "AD2 the list draws no row for the chat" 0 "$(printf '%s\n' "$adl" | awk -F'\t' -v p="$ADC" '$1 == p && index($2, "\342\226\276") == 0' | wc -l | tr -d ' ')"
+ok "AD2 ...and its header stands for it" 1 "$(printf '%s\n' "$adl" | awk -F'\t' -v p="$ADC" '$1 == p && index($2, "\342\226\276") > 0' | wc -l | tr -d ' ')"
+clear_out
+spawn_as "$ADC" --role lead --title 'ad lead' --brief "$SPSRC/lead.md" --dir "$AD1" >"$OUT/ad-lead.out" 2>"$OUT/ad-lead.err"; rc=$?
+ok "AD2 a lead started from it by spawn is accepted" 0 "$rc"
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD2 ...as a lead of the project, its parent the project's name" "lead adplain adplain" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_PARENT "$f")"
+ok "AD2 tree runs from it" 0 "$(tree_as "$ADC" >/dev/null 2>&1; echo $?)"
+printf '%s' "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"sid-ad-1c\",\"cwd\":\"$ROOT\",\"transcript_path\":\"\",\"source\":\"clear\"}" |
+  env TMUX="$SOCK,0,0" TMUX_PANE="$ADC" sh "$HOOK"
+ok "AD2 /clear in the adopted chat's pane gives the new id the same tree record" "main${TAB}adplain${TAB}adplain${TAB}${TAB}" "$(cat "$STATE/tree/sid-ad-1c" 2>/dev/null)"
+adm=$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$ADC" working sid-ad-1c "$ROOT" '▾ adplain' | awk 'NR % 3 == 1' | tr -s ' ' | paste -sd'|' -)
+has "AD2 ...and the header's menu is still the main chat's" "new lead ctrl-z" "$adm"
+ad_refused "a second adoption of the session" "adplain is a project already" adplain
+
+# without a pane
+clear_out
+w=$(nwin adnew)
+adline=$(run project adopt --detach adnew 2>"$OUT/ad3.err"); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+anp=${f##*/}; anp=%${anp%.out}
+ok "AD3 exit 0" 0 "$rc"
+ok "AD3 a new window in the same session" "$((w + 1)) adnew" "$(nwin adnew) $(tm display -p -t "$anp" '#{session_name}' 2>/dev/null)"
+ok "AD3 the chat is the main chat, started in the session's path" "main adnew adnew $AD2" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_ADDR "$f") $(field PWD "$f")"
+has "AD3 ...and named after the project" "-n adnew" "$(field ARGS "$f")"
+ok "AD3 the record" "adnew${TAB}$AD2${TAB}adnew${TAB}" "$(grep '^adnew'"$TAB" "$PJF" | cut -f1-3)${TAB}"
+ok "AD3 the session's default directory is the home" "adnew${TAB}$AD2" "$(grep '^adnew'"$TAB" "$STATE/session-dirs.tsv" 2>/dev/null)"
+ok "AD3 stdout is the name, the pane and where it is" "adnew${TAB}$anp${TAB}adnew:$(tm display -p -t "$anp" '#{window_index}' 2>/dev/null)" "$adline"
+ok "AD3 --detach did not select the new window" 0 "$(tm display -p -t "$anp" '#{window_active}' 2>/dev/null)"
+
+# the saved directory wins over the session's path, without a pane
+tm new-session -d -s adsaved -c "$AD1" 2>/dev/null
+printf 'adsaved\t%s\n' "$AD2" >>"$STATE/session-dirs.tsv"
+clear_out
+run project adopt --detach adsaved >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD3 without a pane the saved directory of the session is the home" "0 $AD2 $AD2" "$rc $(grep '^adsaved'"$TAB" "$PJF" | cut -f2) $(field PWD "$f")"
+
+# the menu item
+tm new-session -d -s admenu -c "$AD1" 2>/dev/null
+ADMP=$(tm list-panes -t =admenu: -F '#{pane_id}' | head -1)
+ok "AD4 the header of a plain session offers make project, after new project" "yes" "$(mlnames "$ADMP" working '▾ admenu' | grep -q 'new project +|make project ' && echo yes || echo no)"
+has "AD4 ...which runs the verb adopt on that row" "--menu-act '4242' '%9' adopt '$ADMP'" "$(env TMUX="$SOCK,0,0" bash "$TA" --menu-argv 4242 %9 "$ADMP" working sid-x "$ROOT" '▾ admenu' | grep adopt)"
+ok "AD4 ...and it has no key" "make project |" "$(mlnames "$ADMP" working '▾ admenu' | tr '|' '\n' | grep '^make project' | sed 's/  */ /g')|"
+ADPRJ=$(tm list-panes -t =app -F '#{pane_id}' | head -1)
+ok "AD4 not on the header of a project's session" "" "$(mlnames "$ADPRJ" working '▾ app' | grep -o 'make project')"
+ok "AD4 not on the group no window" "" "$(mlnames %99999 dead '▾ no window' | grep -o 'make project')"
+ok "AD4 not on the row of a chat" "" "$(mlnames "$ADMP" working '' | grep -o 'make project')"
+
+# the picker
+adchat admenu sid-ad-p1; ADP1=$AD_PANE
+tm select-pane -t "$ADP1" -T adtitlechat
+sleep 1
+adpick() {  # <session> <query>
+  env TMUX="$SOCK,0,0" FZF_DEFAULT_OPTS="--filter=$2" bash "$TA" --ask-adopt "$1" >/dev/null 2>"$OUT/ad5.err"; rc=$?
+  sleep 0.5
+}
+clear_out
+adpick admenu adtitlechat
+ok "AD5 picking a chat in the picker: exit 0" 0 "$rc"
+ok "AD5 ...it is the main chat of the project of the session" "main admenu admenu" "$(awk -F"$TAB" '{ print $1, $2, $3 }' "$STATE/tree/sid-ad-p1" 2>/dev/null)"
+ok "AD5 ...and nothing was started" 0 "$(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
+tm new-session -d -s adnew2 -c "$AD2" 2>/dev/null
+adchat adnew2 sid-ad-r2; tm select-pane -t "$AD_PANE" -T adtitlechat2
+printf 'lead\tapp\tapp-r2\tapp\tr2\n' >"$STATE/tree/sid-ad-r2"
+sleep 1
+w=$(nwin adnew2); clear_out
+adchat adnew2 sid-ad-free; tm select-pane -t "$AD_PANE" -T adfreechat
+sleep 1
+w=$(nwin adnew2); clear_out
+rm -f "$OUT/fzfspy.picker"
+env TMUX="$SOCK,0,0" OUT="$OUT" PATH="$ROOT/fzfspy:$PATH" bash "$TA" --ask-adopt adnew2 >/dev/null 2>&1
+ok "AD5 the picker lists the chat with no place and the new main chat, not the lead" "yes no yes" "$(grep -q adfreechat "$OUT/fzfspy.picker" && echo yes || echo no) $(grep -q adtitlechat2 "$OUT/fzfspy.picker" && echo yes || echo no) $(grep -q 'new main chat' "$OUT/fzfspy.picker" && echo yes || echo no)"
+ok "AD5 choosing nothing records nothing" 0 "$(grep -c '^adnew2' "$PJF")"
+adpick adnew2 newmain
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD5 the line for a new main chat starts one in a new window of the session" "$((w + 1)) main adnew2" "$(nwin adnew2) $(field TA_ROLE "$f") $(field TA_ADDR "$f")"
+# the rules ask which account: the picker's new main chat goes on to the account dialog
+tm new-session -d -s adask -c "$NOR" 2>/dev/null
+clear_out; rm -f "$OUT/fzfspy.account"
+env TMUX="$SOCK,0,0" OUT="$OUT" PATH="$ROOT/fzfspy:$PATH" FZFSPY_PICK="$(printf -- '-\tnew main chat')" bash "$TA" --ask-adopt adask >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "AD5 the rules ask: the account dialog is shown, with the profiles" "0 yes yes" "$rc $(grep -q personal "$OUT/fzfspy.account" && echo yes || echo no) $(grep -q work "$OUT/fzfspy.account" && echo yes || echo no)"
+ok "AD5 ...and the main chat starts on the account picked" "main personal $HOME/.claude-personal" "$(field TA_ROLE "$f") $(grep '^adask'"$TAB" "$PJF" | cut -f4) $(field CFG "$f")"
+for s in adplain adnew adnew2 admenu adsaved adask adgone adbrief 'ad bad' adcock; do tm kill-session -t "=$s" >/dev/null 2>&1; done
+
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

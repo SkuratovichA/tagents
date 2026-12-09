@@ -63,6 +63,9 @@ test('the project verbs are tools: what is required, what is optional, what a ca
   const made = shape('tagents_project_new');
   assert.deepEqual(made.properties, { dir: { type: 'string' }, name: { type: 'string' }, profile: { type: 'string' }, detach: { type: 'boolean', default: true } });
   assert.deepEqual(made.required, ['dir']);
+  const adopted = shape('tagents_project_adopt');
+  assert.deepEqual(adopted.properties, { session: { type: 'string' }, pane: { type: 'string' }, detach: { type: 'boolean', default: true } });
+  assert.deepEqual(adopted.required, ['session']);
   assert.deepEqual(shape('tagents_project_list').properties, {});
   assert.deepEqual(shape('tagents_project_forget').properties, { name: { type: 'string' } });
   assert.deepEqual(shape('tagents_project_forget').required, ['name']);
@@ -78,6 +81,7 @@ test('the project verbs are tools: what is required, what is optional, what a ca
   assert.deepEqual(shape('tagents_tree').hints, reading);
   assert.deepEqual(shape('tagents_project_list').hints, reading);
   assert.deepEqual(shape('tagents_project_new').hints, spawning);
+  assert.deepEqual(adopted.hints, spawning);
   assert.deepEqual(shape('tagents_spawn').hints, spawning);
   assert.deepEqual(shape('tagents_close').hints, removing);
   // `project forget` removes the record of a project: a verb that removes something is destructive, as the test above says.

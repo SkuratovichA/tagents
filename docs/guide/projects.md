@@ -21,6 +21,23 @@ What happens for `tagents project new ~/git/shop`:
 
 A name is letters, digits, `-` and `_`, up to 40 characters, and does not start with `-` (a tool would read it as an option). A name that is already a project or a tmux session is refused, and nothing is created. When the dashboard's own session has the name, the project's session is `<name>-p`. When your rules say to ask which account, the command exits 2 and names the accounts; the `+` dialog asks you instead.
 
+## Making a running session a project
+
+A session that has run for a while, with chats in it, can become a project without restarting anything.
+
+```sh
+tagents project adopt shop %12   # the chat in pane %12 becomes the main chat
+tagents project adopt shop       # a new main chat starts in a new window of shop
+```
+
+The project is called as the session, and its home is the directory the chat runs in when you give a pane (`claude --resume` finds a session only from the directory it ran in), else the session's saved default directory (`ctrl-d`), else the session's own path. With a pane, the chat running there is recorded as the main chat, and a chat on a Claude config dir that no profile names is refused until you add a profile for it: one line goes to `projects.tsv` and one to the chat's tree file, and the chat is neither restarted nor typed into. From then on the header of the session stands for it, and `tagents spawn --role lead` and `tagents tree` work from its shell. Without a pane, a new main chat starts in a new window of the session, on the account your rules pick, and `--detach` leaves the window unselected. The command prints the name, the pane and where it is, as `project new` does.
+
+It is refused, with nothing changed, when the session is not running, is the dashboard's own session, is a project already or has the name of one, when its name breaks the rule above, and when the pane is not in the session, holds no chat the dashboard knows, or holds a chat that already has a role in a project.
+
+In the dashboard, right-click the header of a plain session and choose `make project`: a picker lists the session's running chats by title, with a line for a new main chat. The item has no key.
+
+A chat adopted this way was not started with the project's environment, so the state hook carries its place over a `/clear`: when the session id changes in a pane whose previous id has a tree file, the new id gets a copy of it. Only `/clear` does this; a startup or a resume in that pane is another chat and inherits nothing. A resume of the adopted session keeps its role, because the role is read back from its tree file.
+
 ## What the list shows
 
 ```
