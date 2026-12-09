@@ -50,6 +50,7 @@ describe('the page as the server sends it, before any script has run', () => {
     expect(page.querySelectorAll('h1')).toHaveLength(1)
     expect(Array.from(page.querySelectorAll('h2'), (heading) => heading.textContent)).toEqual([
       'See it work',
+      'Projects: one chat that runs the others',
       'What it does',
       'A closer look',
       'Never lose a session',

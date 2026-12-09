@@ -1,6 +1,6 @@
 # Demo recordings
 
-The pictures in `docs/images/` come from a made-up machine, not from a real one: five chats in four projects on two accounts (`work`, `personal`), a few closed sessions, fake costs.
+The pictures in `docs/images/` come from a made-up machine, not from a real one: nine chats in five projects, one of them with a main chat, two leads and a worker, on two accounts (`work`, `personal`), a few closed sessions, fake costs.
 
 Run `docs/demo/record.sh` to regenerate all of them, or `docs/demo/record.sh hero timeline` for some (the names of the `.tape` files). Each recording builds the machine from scratch, records it with VHS and tears it down.
 
