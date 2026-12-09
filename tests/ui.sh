@@ -315,14 +315,14 @@ ok "...at every width"            "" "$(cell %8001 "$(rows_at 60 TA_CONFIG=/none
 agenorm() { sed -e 's/[0-9]*:[0-9][0-9]/AGE/g' -e "s|$REPO|REPO|g"; }
 W0=$(where tatest-work:0)
 want=$(printf '%b' "$(cat <<EOF
-$A\t▾ tatest-work  REPO  ●1 \tworking\tsid-live\tREPO
-$A\t  ├─ ●   AGE  live agent claude-pe… :1.0 on it\tworking\tsid-live\tREPO
+$A\t▾ tatest-work  REPO  \tworking\tsid-live\tREPO
+$A\t  ├─   AGE  live agent claude-pe… :1.0 on it\tworking\tsid-live\tREPO
 $W0\t  └─ bash\tnone\t\tREPO
-%8001\t▾ no window  ✗4 \tdead\tsid-p\tREPO
-%8001\t  ├─ ✗   AGE  repo       claude-pe… —    closed — enter resumes it\tdead\tsid-p\tREPO
-%8002\t  ├─ ✗   AGE  repo       default    —    closed — enter resumes it\tdead\tsid-w\tREPO
-%8003\t  ├─ ✗   AGE  repo       claude-no… —    closed — enter resumes it\tdead\tsid-u\tREPO
-%8004\t  └─ ✗   AGE  repo                  —    closed — enter resumes it\tdead\tsid-o\tREPO
+%8001\t▾ no window  \tdead\tsid-p\tREPO
+%8001\t  ├─   AGE  repo       claude-pe… —    closed — enter resumes it\tdead\tsid-p\tREPO
+%8002\t  ├─   AGE  repo       default    —    closed — enter resumes it\tdead\tsid-w\tREPO
+%8003\t  ├─   AGE  repo       claude-no… —    closed — enter resumes it\tdead\tsid-u\tREPO
+%8004\t  └─   AGE  repo                  —    closed — enter resumes it\tdead\tsid-o\tREPO
 EOF
 )")
 ok "no config: no badge, context, cost or model column, and the others as wide as their widest value" \
@@ -332,7 +332,7 @@ ok "no config: no badge, context, cost or model column, and the others as wide a
 NOUSAGE=$(row_of "$A" "$(rows_at 63 TA_CONFIG="$CFG")" | agenorm)
 has "63 columns, no usage tracked: the location column is kept" " :1.0 " "$NOUSAGE"
 ok  "...and the room goes to what is there, not to empty context and cost columns" \
-    "  ├─ ●   AGE  p live agent personal   :1.0 on it" "$NOUSAGE"
+    "  ├─   AGE  p live agent personal   :1.0 on it" "$NOUSAGE"
 
 # ---------------------------------------------------------------------------
 t "1b. a pane wider than the table"
@@ -400,7 +400,10 @@ t "2. hiding columns"
 # leave the ⑂ subagent COUNT alone, which is not money.
 FULL=$(rows_at 140)
 has "the cost column is there to begin with" '$12.3' "$(row_of %8001 "$FULL")"
-has "...and the subagent share with it"      '⑂$1.25' "$(row_of %8001 "$FULL")"
+hasnt "...and the subagent share is not drawn by default" '⑂$' "$(row_of %8001 "$FULL")"
+SUBON=$(rows_at 140 TA_HIDE_COLS=none)
+has "...but it is, once the sub column is shown" '⑂$1.25' "$(row_of %8001 "$SUBON")"
+hasnt "...and cost hidden takes it away again" '⑂$' "$(row_of %8001 "$(rows_at 140 TA_HIDE_COLS=cost)")"
 has "...and the group total in the header" "/5h"      "$(hdr_named "$FULL" "no window")"
 
 NOCOST=$(rows_at 140 TA_HIDE_COLS=cost)
@@ -452,7 +455,7 @@ wrow() {  # <7d percent> <window usd>
 mkdir -p "$STATE/ratelimit"; : >"$STATE/ratelimit/default.tsv"
 wrow 40 100
 printf '5\t1\tpersonal\n' >"$STATE/wcols"
-PCT=$(rows_at 140)
+PCT=$(rows_at 140 TA_HIDE_COLS=none)
 has   "the session is a share of the week, always marked as an estimate" '~2.0%' "$(row_of %8001 "$PCT")"
 hasnt "...and not dollars"                                               '$12.3' "$(row_of %8001 "$PCT")"
 has   "...the subagent share converts the same way"                      '⑂0.4%' "$(row_of %8001 "$PCT")"
@@ -478,14 +481,14 @@ has "an Enterprise login, with no record, stays in dollars" '$12.3' "$(row_of %8
 
 # The picker itself. No port: there is no list listening for this one, which
 # must degrade to "the toggle happens, nothing reloads".
-ok "nothing is hidden to start with" "" "$(run --hidden-cols)"
+ok "only sub is hidden to start with" "sub" "$(run --hidden-cols)"
 env TMUX="$TMUXV" FZF_DEFAULT_OPTS=--filter=cost bash "$TA" --ask-columns
-ok "the picker hides the column it was given" "cost" "$(run --hidden-cols)"
+ok "the picker hides the column it was given" $'cost\nsub' "$(run --hidden-cols)"
 has "...and says so in its own rows" "[ ] cost" "$(run --col-rows)"
 hasnt "...and the list drawn after it has no money on it" '$12.3' \
       "$(row_of %8001 "$(rows_at 140)")"
 env TMUX="$TMUXV" FZF_DEFAULT_OPTS=--filter=cost bash "$TA" --ask-columns
-ok "and shows it again on the second pass" "" "$(run --hidden-cols)"
+ok "and shows it again on the second pass" "sub" "$(run --hidden-cols)"
 has "...with the checkmark back" "[x] cost" "$(run --col-rows)"
 # A KEY IS A STRING. The membership test used to be a regular expression, so
 # `co.t` matched `cost`, passed the "is this a real column" guard and was written
@@ -493,11 +496,19 @@ has "...with the checkmark back" "[x] cost" "$(run --col-rows)"
 # offer back. --toggle-col is a documented entry point and takes its key from a
 # human.
 run --toggle-col 'co.t' >/dev/null 2>&1
-ok "a key that merely matches a column as a regex is not a column" "" "$(run --hidden-cols)"
+ok "a key that merely matches a column as a regex is not a column" "sub" "$(run --hidden-cols)"
 run --toggle-col '.*' >/dev/null 2>&1
-ok "...nor is one that matches all of them"                        "" "$(run --hidden-cols)"
+ok "...nor is one that matches all of them"                        "sub" "$(run --hidden-cols)"
 run --toggle-col zzz >/dev/null 2>&1
-ok "...and an ordinary unknown key is still refused"               "" "$(run --hidden-cols)"
+ok "...and an ordinary unknown key is still refused"               "sub" "$(run --hidden-cols)"
+# The share is a column of its own that starts hidden: turning it on is written as `+sub`, which survives a restart, and turning it off again removes the line.
+run --toggle-col sub >/dev/null 2>&1
+ok "the sub column is shown by the picker's toggle: nothing is hidden" "" "$(run --hidden-cols)"
+ok "...and that is written down as +sub" "+sub" "$(cat "$STATE/cols")"
+has "...and the list draws the share" '⑂$1.25' "$(row_of %8001 "$(rows_at 140)")"
+run --toggle-col sub >/dev/null 2>&1
+ok "toggled again it is hidden once more" "sub" "$(run --hidden-cols)"
+ok "...and the state file is empty" "" "$(cat "$STATE/cols")"
 # The environment override is exactly that — an override, not a second file.
 ok "TA_HIDE_COLS wins over the state file" "model" \
    "$(env TMUX="$TMUXV" TA_HIDE_COLS=model bash "$TA" --hidden-cols)"
@@ -511,11 +522,11 @@ PICK=$(tm new-window -d -t tatest-dash: -P -F '#{pane_id}' \
          "exec env TA_CONFIG='$CFGW' '$TA' --ask-columns" 2>/dev/null)
 sleep 1
 tm send-keys -t "$PICK" Down Down Enter; sleep 1    # third row down is cost
-ok  "enter in the picker hides the row under the cursor" "cost" "$(run --hidden-cols)"
+ok  "enter in the picker hides the row under the cursor" $'cost\nsub' "$(run --hidden-cols)"
 has "...and the picker is still up, checkmark flipped"   "[ ] cost" \
     "$(tm capture-pane -p -t "$PICK" 2>/dev/null)"
 tm send-keys -t "$PICK" Enter; sleep 1
-ok  "...with the cursor still on it, so enter puts it back" "" "$(run --hidden-cols)"
+ok  "...with the cursor still on it, so enter puts it back" "sub" "$(run --hidden-cols)"
 tm send-keys -t "$PICK" Escape; sleep 0.7
 ok  "esc closes the picker" no "$(lives "$PICK")"
 export TA_CONFIG="$CFG"

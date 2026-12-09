@@ -9,19 +9,21 @@ The dashboard is a list of every Claude Code session under tmux: what each one i
 Sessions are grouped by project. Each group has a header, and each session is a row under it:
 
 ```
-▾ .dotfiles    ~/git/.dotfiles           ●1
-  └─ ●   0:31  p dotfiles   71k  $44.0  opus5    personal  %3
-▾ storefront   ~/git/storefront          ⚠1 ✓1 ●1   $31.4/5h
-  ├─ ●   0:08  w web        38k   $9.1  sonnet5  work      %44  ⑂2
-  ├─ ⚠   2:14  w api       142k  $38.3  opus5    work      %31
-  └─ ✓  17:02  w worker     12k   $2.7  haiku4.5 work      %12
+▾ .dotfiles    ~/git/.dotfiles
+  └─   0:31  p dotfiles   71k  $44.0  opus5    personal  %3
+▾ storefront   ~/git/storefront          ⚠1   $31.4/5h
+  ├─   0:08  w web        38k   $9.1  sonnet5  work      %44  ⑂2
+  ├─   2:14  w api       142k  $38.3  opus5    work      %31
+  └─  17:02  w worker     12k   $2.7  haiku4.5 work      %12
+
+The connector of each row is drawn in the colour of its state: green working, bold yellow blocked (the `api` row), cyan idle, grey new and closed.
 ```
 
 ### The columns, left to right
 
 | column | what it says |
 |--------|--------------|
-| state | the glyph alone, `⚠`, `✓`, `●` and the others, in the colour of its state; no word follows it. See [States and order](./states) |
+| state | no column of its own: the tree connector is drawn in the colour of the state, and in a flat list the time is. See [States and order](./states) |
 | time | how long since **you** last typed into that session. It doubles as the clock of the one-hour prompt cache, see [States and order](./states#the-clock-the-rows-are-sorted-on) |
 | badge | one or two characters naming the Claude login the session is on |
 | name | the label you gave it with `ctrl-r`, else the title the session gave itself |
@@ -38,7 +40,7 @@ Sessions are grouped by project. Each group has a header, and each session is a 
 ● 0:40  shop          Bash ✓ pnpm test --filter api
 ```
 
-A group header carries the project's directory, a tally of its states (`⚠1 ✓1 ●1`) and, when cost is on, the project's `/5h` burn (`$31.4/5h`), an estimate. `⑂2` after a row is the number of subagents the session has running.
+A group header carries the project's directory, the number of blocked agents (`⚠1`, drawn only when there is one) and, when cost is on, the project's `/5h` burn (`$31.4/5h`), an estimate. `⑂2` after a row is the number of subagents the session has running. The `sub` column adds the share of the money they spent (`⑂$1.25`); it starts hidden.
 
 ### Badge and account
 
@@ -162,13 +164,13 @@ The dashboard is one way to find an agent. `prefix+w`, the status bar and `tmux 
 
 ## Hiding columns
 
-`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `model`, `acct`, `loc`, `detail`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
+`ctrl-w` opens a small window with a checkmark per column: `badge`, `ctx`, `cost`, `sub`, `model`, `acct`, `loc`, `detail`. `enter` toggles the one under the cursor and the list behind reloads immediately. The picker stays open; `esc` closes it.
 
 Hiding `detail` hides the whole cell: the tool or prompt text, the `⑂` subagent count, the directory in front of a nested row and the hint of a closed row. The other columns come in as if the detail needed nothing, and the name takes the room.
 
-Hiding `cost` takes **every** figure in dollars with it: the column, the `⑂` subagent share and the project header's `/5h` total. Money you are not currently spending against a limit is the distraction this exists for. The subagent *count* (`⑂2`) is not money and stays. Nothing is ever reordered: the freed width goes to the detail column, exactly as it does when the pane itself is narrow.
+Hiding `cost` takes **every** figure in dollars with it: the column, the `⑂$` subagent share and the project header's `/5h` total. Money you are not currently spending against a limit is the distraction this exists for. The subagent *count* (`⑂2`) is not money and stays. Nothing is ever reordered: the freed width goes to the detail column, exactly as it does when the pane itself is narrow.
 
-What is hidden lives one key per line in `$STATE_DIR/cols`, so it survives a restart.
+`sub` is the one column that starts hidden. What is hidden lives one key per line in `$STATE_DIR/cols`, and showing `sub` is a `+sub` line there, so both survive a restart. `TA_HIDE_COLS` is a list that replaces the file and the default for one run.
 
 - `TA_HIDE_COLS=cost,model tagents` overrides that file for a single run.
 - `tagents --hidden-cols` prints what is in force.
