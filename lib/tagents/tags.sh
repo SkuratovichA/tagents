@@ -1,14 +1,22 @@
 # lib/tagents/tags.sh — the words a session is found by
 #
-# Up to ten short tags per session, kept in tags.tsv keyed by session id, set from outside (`tagents --tags`, `--tags-add`, `--tags-set`, which the plugin turns into MCP tools) and read by the list, which hides them past the right edge of a row so the dashboard's search matches them. The SessionEnd hook drops a session's line on /clear (hooks/tmux-agent-state.sh keeps its own copy of the file name; tests/tags.sh pins the two).
+# Up to ten short tags per session, kept in tags.tsv keyed by session id, set from outside (`tagents --tags`, `--tags-add`, `--tags-set`, which the plugin turns into MCP tools) and read by the list, which hides them past the right edge of a row so the dashboard's search matches them. The SessionEnd hook drops a session's line on /clear (hooks/tmux-agent-state.sh keeps its own copy of the file name; tests/tags.sh pins the two). The pull request numbers a session mentions ride the same way: the hook files them in prs/<session id>, because a session cannot be relied on to tag itself with the number of the pull request it works on, the list hides them behind the row after the tags, and /clear drops them too.
 #
 # Part of ./tagents; `tagents --help` is the model this implements.
 
 TAGS="$STATE_DIR/tags.tsv"
 TAGS_MAX=10
+PRS="$STATE_DIR/prs"
 
 # ONE LINE OF TAGS PER SESSION, read back as the stored text: tags joined by single spaces.
 tags_of() { tsv_get "$TAGS" "$1"; }
+
+# THE PULL REQUEST NUMBERS A SESSION MENTIONED, as the hook filed them: one line of numbers separated by single spaces, empty for a session with none. Read with the shell alone.
+prs_of() {  # <session id>
+  local line=
+  case ${1:-} in ''|*/*) ;; *) [ -r "$PRS/$1" ] && IFS= read -r line <"$PRS/$1" ;; esac
+  printf '%s' "$line"
+}
 
 # THE TAGS A TEXT HOLDS, one per line: split on spaces, commas, tabs and newlines, lowercased, duplicates dropped with the first one winning. An invalid tag is printed as `!tag` (as typed) and ends the program with 1, so the caller refuses the whole call.
 tags_parse() {  # <text>

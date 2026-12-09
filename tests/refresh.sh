@@ -713,9 +713,11 @@ act 15 'mkdir -p "$RF_STATE/ratelimit"; printf "1\t40\t9\t\t\n" >"$RF_STATE/rate
 act 16 'printf "sid-a\tproj-123\n" >"$RF_STATE/tags.tsv"'
 act 17 'printf "pr\t/tmp\ttatest-pr\t\n" >"$RF_STATE/projects.tsv"'
 act 18 'mkdir -p "$RF_STATE/tree"; printf "main\tpr\tpr\t\n" >"$RF_STATE/tree/sid-m"'
-go 19
-ok "state file, s- file, origins, labels, cols, .flat, sub, model, prompt, config, overlay, the order marker, the saved session directories, the rate-limit record, the tags, the projects and the tree files each reload on their own wake, and the wake after is quiet" \
-   "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18" "$(reloads)"
+act 19 'mkdir -p "$RF_STATE/prs"; printf "640\n" >"$RF_STATE/prs/.sid-a.1"; mv -f "$RF_STATE/prs/.sid-a.1" "$RF_STATE/prs/sid-a"'
+act 20 'printf "640 641\n" >"$RF_STATE/prs/.sid-a.2"; mv -f "$RF_STATE/prs/.sid-a.2" "$RF_STATE/prs/sid-a"'
+go 21
+ok "state file, s- file, origins, labels, cols, .flat, sub, model, prompt, config, overlay, the order marker, the saved session directories, the rate-limit record, the tags, the projects, the tree files, the first number filed for a session and a new number renamed over its file each reload on their own wake, and the wake after is quiet" \
+   "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20" "$(reloads)"
 rm -f "$OVLF"
 unset TA_HOST
 
