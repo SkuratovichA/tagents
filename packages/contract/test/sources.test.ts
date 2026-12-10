@@ -70,7 +70,7 @@ test('the project verbs are tools: what is required, what is optional, what a ca
   assert.deepEqual(shape('tagents_project_forget').properties, { name: { type: 'string' } });
   assert.deepEqual(shape('tagents_project_forget').required, ['name']);
   const spawned = shape('tagents_spawn');
-  assert.deepEqual(spawned.properties, { role: { type: 'string' }, title: { type: 'string' }, brief: { type: 'string' }, dir: { type: 'string' }, model: { type: 'string' } });
+  assert.deepEqual(spawned.properties, { role: { type: 'string' }, title: { type: 'string' }, brief: { type: 'string' }, dir: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } });
   assert.deepEqual(spawned.required, ['role', 'title', 'brief']);
   const closed = shape('tagents_close');
   assert.deepEqual(closed.properties, { address: { type: 'string' }, force: { type: 'boolean' } });

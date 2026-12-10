@@ -239,6 +239,28 @@
         }
       }
     },
+    "projects": {
+      "title": "Projects",
+      "description": "Projects: a tmux session with a main chat that starts chats of its own (`tagents spawn`).",
+      "examples": [
+        {
+          "worker_model": "sonnet"
+        }
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worker_model": {
+          "title": "The model of a worker",
+          "description": "The model a worker starts on when the chat that starts it names none (`tagents spawn` without `--model`): an alias such as sonnet, haiku or opus. Default sonnet.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:\\[\\]][A-Za-z0-9._:\\[\\]-]*$",
+          "examples": [
+            "sonnet"
+          ]
+        }
+      }
+    },
     "dashboard": {
       "title": "Dashboard cockpit",
       "description": "The cockpit: the tmux session `tagents` with the list in one pane and the viewport in the other. A change takes effect the next time the cockpit is built.",
@@ -392,6 +414,13 @@
           "description": "Collapse the list to a narrow column, or expand it again (cockpit only). Default ctrl-f.",
           "examples": [
             "ctrl-f"
+          ]
+        },
+        "project": {
+          "$ref": "#/$defs/key",
+          "description": "Start a new project: a directory, a name and a main chat in a tmux session of its own. Default +.",
+          "examples": [
+            "+"
           ]
         },
         "lead": {
