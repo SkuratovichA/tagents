@@ -61,7 +61,7 @@ tagents spawn --role worker --title "fix the toolbar" --brief ./worker-brief.md 
 tagents close shop-sal-123-report-editing-fix-the-toolbar
 ```
 
-`--title` is the name the list shows, up to 80 characters. `--brief` is a file: it is copied under the state directory with a short footer that says who started the chat, how to report back and, for a lead, how to start workers, and the new chat's first prompt tells it to read that copy. `--dir` is where the chat starts (the shell's directory by default). `--model` is an alias such as `haiku`; without it a worker starts on `[projects] worker_model` (`sonnet`) and a lead on the account's default.
+`--title` is the name the list shows, up to 80 characters. `--brief` is a file: it is copied under the state directory with a short footer that says who started the chat, how to report back and, for a lead, how to start workers, and the new chat's first prompt tells it to read that copy. `--dir` is where the chat starts (the shell's directory by default). `--model` is an alias such as `haiku`; without it a worker starts on `[projects] worker_model` (`sonnet`) and a lead on the account's default. `--effort` is the chat's reasoning effort for that session only, one of `low`, `medium`, `high`, `xhigh` and `max`; without it the account's own setting applies, and any other value is refused.
 
 One round, from the keyboard of the main chat of `shop`:
 
