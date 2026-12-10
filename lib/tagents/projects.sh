@@ -40,7 +40,7 @@ project_refuse() {  # <message>
 
 # The LAUNCH_ values a project's chat is started with, empty again.
 launch_clear() {
-  LAUNCH_ROLE=""; LAUNCH_PROJECT=""; LAUNCH_ADDR=""; LAUNCH_PARENT=""; LAUNCH_TITLE=""; LAUNCH_NAME=""; LAUNCH_MODEL=""; LAUNCH_PROMPT=""
+  LAUNCH_ROLE=""; LAUNCH_PROJECT=""; LAUNCH_ADDR=""; LAUNCH_PARENT=""; LAUNCH_TITLE=""; LAUNCH_NAME=""; LAUNCH_MODEL=""; LAUNCH_EFFORT=""; LAUNCH_PROMPT=""
 }
 
 # The role, project, address, parent and title a chat of <sid> was started with, put where agent_cmd reads them. A chat with no tree file gets none, and the name is never set: a restart keeps the name the chat already has.
@@ -490,18 +490,18 @@ inbound_warn() {  # <profile>
   return 0
 }
 
-# `tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>]`, run from a chat's own shell: a new chat in a new window of the project's session, which knows its role, project, parent, title and brief. Prints the address, the pane and where it is. Exit 0 done, 1 refused, 3 not in a chat's pane.
+# `tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>] [--effort <level>]`, run from a chat's own shell: a new chat in a new window of the project's session, which knows its role, project, parent, title and brief. Prints the address, the pane and where it is. Exit 0 done, 1 refused, 3 not in a chat's pane.
 project_spawn() {
-  local role="" title="" brief="" dir="" model="" opt rc project rec home sess prof base addr n running names copy idx abs
+  local role="" title="" brief="" dir="" model="" effort="" opt rc project rec home sess prof base addr n running names copy idx abs
   while [ $# -gt 0 ]; do
     case $1 in
-      --role=*|--title=*|--brief=*|--dir=*|--model=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
-      --role|--title|--brief|--dir|--model)
+      --role=*|--title=*|--brief=*|--dir=*|--model=*|--effort=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
+      --role|--title|--brief|--dir|--model|--effort)
         [ $# -ge 2 ] || { project_refuse "tagents: $1 needs a value"; return 1; }
         opt=$1
-        case $opt in --role) role=$2 ;; --title) title=$2 ;; --brief) brief=$2 ;; --dir) dir=$2 ;; --model) model=$2 ;; esac
+        case $opt in --role) role=$2 ;; --title) title=$2 ;; --brief) brief=$2 ;; --dir) dir=$2 ;; --model) model=$2 ;; --effort) effort=$2 ;; esac
         shift 2 ;;
-      *) echo "usage: tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>]" >&2; return 1 ;;
+      *) echo "usage: tagents spawn --role lead|worker --title <text> --brief <file> [--dir <dir>] [--model <alias>] [--effort <level>]" >&2; return 1 ;;
     esac
   done
   chat_here spawn; rc=$?
@@ -536,6 +536,10 @@ EOF
   case $model in
     -*|*[!]A-Za-z0-9._:[-]*) project_refuse "tagents: \"$model\" is not a model: letters, digits and . _ : [ ] - only, not starting with a dash"; return 1 ;;
   esac
+  case $effort in
+    ""|low|medium|high|xhigh|max) ;;
+    *) project_refuse "tagents: \"$effort\" is not an effort: low, medium, high, xhigh or max"; return 1 ;;
+  esac
   # The address is the parent's name for the part below it. It is taken when a project has that name, when a chat that runs has it, or when its brief copy exists (a closed chat keeps its copy, and a chat started a moment ago has no record yet). The copy is created empty and exclusively, so of two spawns that pick the same address one gets it and the other goes on to the next.
   base=$CH_ADDR-$(title_slug "$title")
   [ "$CH_ROLE" = main ] && base=$project-$(title_slug "$title")
@@ -557,7 +561,7 @@ EOF
     printf '\n'
     spawn_footer "$CH_ADDR" "$role" "$project" "$addr"
   } >"$copy" || { rm -f "$copy"; project_refuse "tagents: could not write $copy"; return 1; }
-  LAUNCH_ROLE=$role; LAUNCH_ADDR=$addr; LAUNCH_PARENT=$CH_ADDR; LAUNCH_TITLE=$title; LAUNCH_MODEL=$model
+  LAUNCH_ROLE=$role; LAUNCH_ADDR=$addr; LAUNCH_PARENT=$CH_ADDR; LAUNCH_TITLE=$title; LAUNCH_MODEL=$model; LAUNCH_EFFORT=$effort
   LAUNCH_PROMPT="Read your brief at $copy and carry it out."
   project_launch "$project" "$dir" "$sess" "$prof" || { rm -f "$copy"; project_refuse "tagents: could not open a window in $sess"; return 1; }
   idx=$(tmux display -p -t "$PROJECT_PANE" '#{window_index}' 2>/dev/null)

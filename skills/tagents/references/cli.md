@@ -346,11 +346,11 @@ This verb takes no flags.
 
 ### spawn
 
-starts a chat of its own, a Claude Code session in a new window of the project's tmux session, told to read the file brief; only a project's main chat or a lead may call it, from the chat's own session (a main chat may start a lead or a worker, a lead a worker, nobody else); role is lead or worker, title names the chat on the dashboard (one line, at most 80 characters, and it makes the chat's address under the caller's), brief is a readable file the new chat is told to read first, dir is where it starts (default: the working directory of the server), and model is a model alias, which for a worker is projects.worker_model of the config (sonnet) unless given; brief and dir are best given as absolute paths, because the call runs in the server's working directory and a relative path is read against that; it prints the address, the pane and where it is as session:index, separated by tabs, and opens no dialog; after a spawn the caller subscribes to the child's idle notice and ends its turn, and the child answers with one message; exit 0 done, 1 refused (a pane that is no chat of a project, a caller that is no main chat or lead, a role the caller may not start, an empty title, an unreadable brief, a bad model), 3 outside tmux
+starts a chat of its own, a Claude Code session in a new window of the project's tmux session, told to read the file brief; only a project's main chat or a lead may call it, from the chat's own session (a main chat may start a lead or a worker, a lead a worker, nobody else); role is lead or worker, title names the chat on the dashboard (one line, at most 80 characters, and it makes the chat's address under the caller's), brief is a readable file the new chat is told to read first, dir is where it starts (default: the working directory of the server), and model is a model alias, which for a worker is projects.worker_model of the config (sonnet) unless given, effort is the chat's reasoning effort, one of low, medium, high, xhigh and max, and without it the account's own setting applies; brief and dir are best given as absolute paths, because the call runs in the server's working directory and a relative path is read against that; it prints the address, the pane and where it is as session:index, separated by tabs, and opens no dialog; after a spawn the caller subscribes to the child's idle notice and ends its turn, and the child answers with one message; exit 0 done, 1 refused (a pane that is no chat of a project, a caller that is no main chat or lead, a role the caller may not start, an empty title, an unreadable brief, a bad model, a bad effort), 3 outside tmux
 
 Tool: `tagents_spawn`
 
-Usage: `tagents spawn --role <role> --title <title> --brief <brief> [--dir <dir>] [--model <model>]`
+Usage: `tagents spawn --role <role> --title <title> --brief <brief> [--dir <dir>] [--model <model>] [--effort <effort>]`
 
 | Flag | Type | Required | Repeatable |
 |---|---|---|---|
@@ -359,6 +359,7 @@ Usage: `tagents spawn --role <role> --title <title> --brief <brief> [--dir <dir>
 | `--brief` | string | yes | no |
 | `--dir` | string | no | no |
 | `--model` | string | no | no |
+| `--effort` | string | no | no |
 
 ### close
 

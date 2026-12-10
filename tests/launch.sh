@@ -882,6 +882,7 @@ ok "S1 it starts in the directory given" "$SPDIR" "$(field PWD "$f")"
 has "S1 named by its address" "-n $LEADA" "$(field ARGS "$f")"
 has "S1 the first prompt points at the brief copy" "Read your brief at $STATE/briefs/$LEADA.md and carry it out." "$(field ARGS "$f")"
 hasnt "S1 a lead gets no --model" "--model" "$(field ARGS "$f")"
+hasnt "S1 a lead with no --effort gets none" "--effort" "$(field ARGS "$f")"
 ok "S1 the prompt is exactly one argument: the flag, -n, the name, the prompt" "4 Read your brief at $STATE/briefs/$LEADA.md and carry it out." "$(field NARGS "$f") $(field ARG4 "$f")"
 ok "S1 role, project, parent, title" "lead app app SAL-123 report editing" "$(field TA_ROLE "$f") $(field TA_PROJECT "$f") $(field TA_PARENT "$f") $(field TA_TITLE "$f")"
 ok "S1 its address" "$LEADA" "$(field TA_ADDR "$f")"
@@ -923,6 +924,15 @@ spawn_as "$LEADP" --role worker --title 'third one' --brief "$SPSRC/worker.md" -
 f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
 has "S2 --model wins" "--model opus" "$(field ARGS "$f")"
 hasnt "S2 ...alone" "haiku" "$(field ARGS "$f")"
+hasnt "S2 no --effort given, none on the command line" "--effort" "$(field ARGS "$f")"
+clear_out
+spawn_as "$LEADP" --role worker --title 'fourth one' --brief "$SPSRC/worker.md" --effort xhigh >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+has "S2 --effort xhigh reaches the command line" "--effort xhigh" "$(field ARGS "$f")"
+clear_out
+spawn_as "$LEADP" --role worker --title 'fifth one' --brief "$SPSRC/worker.md" --effort=max >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+has "S2 --effort=max spelling reaches the command line" "--effort max" "$(field ARGS "$f")"
 # the config back as it was
 awk '/^\[projects\]$/ { skip = 1 } !skip { print }' "$CFG" >"$CFG.new" && mv "$CFG.new" "$CFG"
 
@@ -956,6 +966,8 @@ refused "a --dir that is no directory" 1 "$SPSRC/nodir is not a directory" "$SPM
 refused "a model that starts with a dash" 1 "not a model" "$SPM" --role lead --title t --brief "$SPSRC/lead.md" --model --evil
 refused "a model with a space" 1 "not a model" "$SPM" --role lead --title t --brief "$SPSRC/lead.md" --model 'opus extra'
 refused "a model with a semicolon" 1 "not a model" "$SPM" --role worker --title t --brief "$SPSRC/lead.md" --model 'a;b'
+refused "an effort that is none" 1 "\"turbo\" is not an effort" "$SPM" --role lead --title t --brief "$SPSRC/lead.md" --effort turbo
+refused "an effort given with =" 1 "\"xhigher\" is not an effort" "$SPM" --role worker --title t --brief "$SPSRC/lead.md" --effort=xhigher
 tm kill-window -t "$SPNOTREE" 2>/dev/null; tm kill-window -t "$SPWORKREC" 2>/dev/null
 rm -f "$STATE/${SPNOTREE#%}.tsv" "$STATE/${SPWORKREC#%}.tsv"
 
