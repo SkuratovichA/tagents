@@ -533,13 +533,7 @@ EOF
     model=$(cfg_get projects.worker_model) || model=""
     [ -n "$model" ] || model=sonnet
   fi
-  case $model in
-    -*|*[!]A-Za-z0-9._:[-]*) project_refuse "tagents: \"$model\" is not a model: letters, digits and . _ : [ ] - only, not starting with a dash"; return 1 ;;
-  esac
-  case $effort in
-    ""|low|medium|high|xhigh|max) ;;
-    *) project_refuse "tagents: \"$effort\" is not an effort: low, medium, high, xhigh or max"; return 1 ;;
-  esac
+  check_model_effort "$model" "$effort" || return 1
   # The address is the parent's name for the part below it. It is taken when a project has that name, when a chat that runs has it, or when its brief copy exists (a closed chat keeps its copy, and a chat started a moment ago has no record yet). The copy is created empty and exclusively, so of two spawns that pick the same address one gets it and the other goes on to the next.
   base=$CH_ADDR-$(title_slug "$title")
   [ "$CH_ROLE" = main ] && base=$project-$(title_slug "$title")

@@ -57,7 +57,8 @@ function helpVerbs(help: string): HelpVerb[] {
     if (first === undefined || !/^(--|update$|<verb>$|spawn$|close$|tree$|project$)/.test(first)) continue;
     // `project` is a word of its own and the verb is the two: `project new`.
     const [verb, ...all] = first === 'project' ? [`project ${others[0] ?? ''}`, ...others.slice(1)] : [first, ...others];
-    const rest = all.filter((token) => !FLAG.test(token));
+    // The value of a bracketed option (`[--brief FILE]`) is not a positional.
+    const rest = all.filter((token, i) => !FLAG.test(token) && !/^\[--[a-z][a-z-]*$/.test(all[i - 1] ?? ''));
     const flags = all.flatMap((token) => FLAG.exec(token)?.[1] ?? []);
     verbs.push({ verb, flags, tokens: rest.filter((token, i) => rest.slice(0, i + 1).every((t) => /^\[?[A-Z][A-Z-]*\]?$/.test(t))) });
   }

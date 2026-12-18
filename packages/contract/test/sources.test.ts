@@ -60,6 +60,9 @@ test('the project verbs are tools: what is required, what is optional, what a ca
     assert.ok(tool, name);
     return { properties: tool.inputSchema['properties'], required: tool.inputSchema['required'], hints: tool.annotations };
   };
+  const started = shape('tagents_new');
+  assert.deepEqual(started.properties, { dir: { type: 'string' }, profile: { type: 'string' }, detach: { type: 'boolean', default: true }, brief: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } });
+  assert.deepEqual(started.required, []);
   const made = shape('tagents_project_new');
   assert.deepEqual(made.properties, { dir: { type: 'string' }, name: { type: 'string' }, profile: { type: 'string' }, detach: { type: 'boolean', default: true } });
   assert.deepEqual(made.required, ['dir']);

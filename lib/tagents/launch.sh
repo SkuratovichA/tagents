@@ -248,6 +248,43 @@ launch_refusal() {  # <message>
   notice "$1"
 }
 
+# A model alias and an effort a launch may carry, refused on standard error and as a notice the way `tagents spawn` always has. An empty one is none.
+check_model_effort() {  # <model> <effort>
+  case $1 in
+    -*|*[!]A-Za-z0-9._:[-]*) project_refuse "tagents: \"$1\" is not a model: letters, digits and . _ : [ ] - only, not starting with a dash"; return 1 ;;
+  esac
+  case $2 in
+    ""|low|medium|high|xhigh|max) ;;
+    *) project_refuse "tagents: \"$2\" is not an effort: low, medium, high, xhigh or max"; return 1 ;;
+  esac
+}
+
+# `tagents --new [--detach] [--brief FILE] [--model ALIAS] [--effort LEVEL] [DIR] [PROFILE]`: the options come in any order, as `--opt value` or `--opt=value`, and the rest are DIR and PROFILE. A brief is read where it is (not copied) and the new chat is told to read it, as `tagents spawn` tells its chat.
+new_cmd() {
+  local brief="" have_brief="" model="" effort="" pos=() opt abs
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --detach) LAUNCH_DETACH=1 ;;
+      --brief=*|--model=*|--effort=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
+      --brief|--model|--effort)
+        [ $# -ge 2 ] || { project_refuse "tagents: $1 needs a value"; return 1; }
+        opt=$1
+        case $opt in --brief) brief=$2; have_brief=1 ;; --model) model=$2 ;; --effort) effort=$2 ;; esac
+        shift ;;
+      *) pos+=("$1") ;;
+    esac
+    shift
+  done
+  if [ -n "$have_brief" ]; then
+    [ -f "$brief" ] && [ -r "$brief" ] || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
+    abs=$(abs_dir "$(dirname -- "$brief")") || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
+    LAUNCH_PROMPT="Read your brief at ${abs%/}/${brief##*/} and carry it out."
+  fi
+  check_model_effort "$model" "$effort" || return 1
+  LAUNCH_MODEL=$model; LAUNCH_EFFORT=$effort
+  new_agent "${pos[0]:-}" "${pos[1]:-}"
+}
+
 # ctrl-n: start a fresh Claude for the project under the cursor, as a new window of <session> (the group the cursor is in). With no session given (`tagents --new`, or the cursor on the group `no window`) the session that owns the project, else the client's, else the current. The directory is normalised to the repo root, so a session started from ~/repo/packages/client makes the new agent a sibling in ~/repo rather than burying it in a subdirectory the tree would file separately. The one exception is a caller that passes `exact`: ctrl-n and ctrl-p do when the session has a saved default directory, and that directory is where the agent starts, with no lift.
 new_agent() {  # <dir> [profile] [session] [exact]
   local dir=${1:-} prof=${2:-} sess=${3:-} exact=${4:-} root abs
@@ -269,6 +306,11 @@ new_agent() {  # <dir> [profile] [session] [exact]
     # A caller with no screen to answer on cannot be shown the dialog: it is told which accounts there are and asked again with one.
     if [ -n "$LAUNCH_DETACH" ]; then
       echo "tagents: the config asks which account $root runs on, and --detach opens no dialog; name one of: $(cfg_children claude.profiles | paste -sd' ' -)" >&2
+      return 2
+    fi
+    # The dialog runs in a popup, a process of its own, which would lose them.
+    if [ -n "$LAUNCH_PROMPT$LAUNCH_MODEL$LAUNCH_EFFORT" ]; then
+      echo "tagents: the config asks which account $root runs on, and a launch with --brief, --model or --effort opens no dialog; name one of: $(cfg_children claude.profiles | paste -sd' ' -)" >&2
       return 2
     fi
     prompt "$(ask_height)" --ask-profile new "$root" "$sess" && return 0

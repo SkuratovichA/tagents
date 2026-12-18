@@ -278,15 +278,18 @@ Usage: `tagents-notify send <message…> [--title <title>]`
 
 ### --new
 
-starts a new interactive Claude Code session in DIR (default: the current directory) on the account PROFILE (default: the one the config rules pick), as a window of the tmux server this runs in, which the dashboard lists; detach (the default for a tool call) does not show or select the window, prints the new pane and where it is as session:index, and never opens a dialog, so when the rules say to ask which account it fails and names the profiles to pass
+starts a new interactive Claude Code session in DIR (default: the current directory) on the account PROFILE (default: the one the config rules pick), as a window of the tmux server this runs in, which the dashboard lists; detach (the default for a tool call) does not show or select the window, prints the new pane and where it is as session:index, and never opens a dialog, so when the rules say to ask which account it fails and names the profiles to pass; brief is a file the new session is told to read first and carry out (it is read where it is, not copied, and a file that is not readable refuses the call with exit 1), model is the model alias and effort one of low, medium, high, xhigh and max, each for that session only, and a call that gives one of the three when the rules say to ask which account fails the same way
 
 Tool: `tagents_new`
 
-Usage: `tagents --new [DIR] [PROFILE] [--detach]`
+Usage: `tagents --new [DIR] [PROFILE] [--detach] [--brief <brief>] [--model <model>] [--effort <effort>]`
 
 | Flag | Type | Required | Repeatable |
 |---|---|---|---|
 | `--detach` | boolean | no | no |
+| `--brief` | string | no | no |
+| `--model` | string | no | no |
+| `--effort` | string | no | no |
 
 ### --window
 
