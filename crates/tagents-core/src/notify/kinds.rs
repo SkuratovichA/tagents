@@ -1,6 +1,7 @@
 //! What an agent event means to a person: which kind of notice it asks for, and what else it does to the session's notice and cache deadline (`packages/notify/src/kinds.ts`).
 
 use super::events::{AgentEvent, AgentHookEvent};
+use super::state::in_pane;
 use crate::js;
 
 /// The notice an event asks for, before the options decide whether it is wanted.
@@ -82,7 +83,7 @@ fn is_question_tool(tool: &str) -> bool {
 
 /// Notices come only from agents: a session that sits in a tmux pane of its own, whose key is that pane's number. A key of `s-<id>` is a session with no pane of its own (a child `claude -p` an agent started, or a headless session), and none of those is ever counted, whatever the options say. An Agent-tool subagent is no session at all: its events carry its agent id under the agent's own key.
 pub fn counts_session(key: &str) -> bool {
-    !key.starts_with("s-")
+    in_pane(key)
 }
 
 /// Claude Code says "waiting for your input" about 60 seconds after a Stop, and Stop already told the person. `/waiting for your input/i` folds ASCII case only: a non-ASCII character never matches an ASCII one without the `u` flag.

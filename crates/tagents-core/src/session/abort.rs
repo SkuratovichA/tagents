@@ -7,7 +7,10 @@ use rustix::process::{Pid, Signal, kill_process};
 use crate::{
     json::Value,
     messages::Texts,
-    notify::{lock::is_alive, state::read_agent_state},
+    notify::{
+        lock::is_alive,
+        state::{in_pane, read_agent_state},
+    },
     session::{
         read::{Setting, printed, refused, usage},
         reference::{self, Resolved},
@@ -41,7 +44,7 @@ pub fn abort(args: &[String], setting: &Setting, texts: &Texts) -> Output {
                 || reference.claude_session_id.as_deref() == Some(&row.session_id)
         });
     // The pid belongs to a session without a pane.
-    if row.as_ref().is_some_and(|row| reference::in_pane(&row.key)) {
+    if row.as_ref().is_some_and(|row| in_pane(&row.key)) {
         return refused(texts, "abortPaneAgent", raw);
     }
     let Some(pid) = row

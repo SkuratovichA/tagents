@@ -67,6 +67,11 @@ fn state_dir_in(from_env: Option<&str>, home: &str) -> String {
     }
 }
 
+/// Whether a state record's key is a pane's: a pane's key is its number and a session without a pane is keyed `s-<sid>`.
+pub fn in_pane(key: &str) -> bool {
+    !key.starts_with("s-")
+}
+
 /// `/^(?:\d+|s-[\w.-]+)$/`: the digits of a pane id, or `s-` and the characters of a session id.
 fn is_key(key: &str) -> bool {
     match key.strip_prefix("s-") {

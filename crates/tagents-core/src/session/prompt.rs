@@ -139,8 +139,10 @@ fn answer(
             return Output::line(exit::ERROR, &texts.t("badRef", &[("ref", raw_ref)]));
         }
     };
-    // A plain string resolves to a state record, and its key says whether a pane runs the session: a second process on it would write the same transcript.
-    if !js::trim(raw_ref).starts_with('{') && reference::in_pane(&reference.id) {
+    // A plain string resolves to the first state record that names the session, and a pane may hold it in another record: a second process on it would write the same transcript.
+    if !js::trim(raw_ref).starts_with('{')
+        && reference::held_by_pane(&reference, &setting.state_dir)
+    {
         return refused(texts, "promptPaneAgent", raw_ref);
     }
     let invocation = Invocation::of(
@@ -287,6 +289,18 @@ mod tests {
         scratch
     }
 
+    /// A second state record `<key>.tsv` for the session `sid-1`, written at `ts`.
+    fn add_record(scratch: &Scratch, key: &str, ts: u64) {
+        std::fs::write(
+            scratch.path().join(format!("state/{key}.tsv")),
+            format!(
+                "{ts}\tworking\tsid-1\t{}\t\td\t\t\n",
+                scratch.path().display()
+            ),
+        )
+        .unwrap();
+    }
+
     /// `session prompt <raw> go` against the tree of `tree_with_record`, and whether the stub started.
     fn prompted(scratch: &Scratch, raw: &str) -> (Output, bool) {
         let state = scratch.path().join("state");
@@ -316,6 +330,31 @@ mod tests {
         let (output, started) = prompted(&scratch, "sid-1");
         assert!(pane_refusal(&output, "sid-1"), "{output:?}");
         assert!(!started);
+    }
+
+    #[test]
+    fn a_session_id_prefix_of_a_pane_s_record_is_refused_and_nothing_is_started() {
+        let scratch = tree_with_record("5");
+        let (output, started) = prompted(&scratch, "sid");
+        assert!(pane_refusal(&output, "sid"), "{output:?}");
+        assert!(!started);
+    }
+
+    #[test]
+    fn a_session_with_a_pane_s_record_and_a_record_without_a_pane_is_refused_whichever_is_typed() {
+        for (pane_ts, headless_ts) in [
+            (1_700_000_100, 1_700_000_200),
+            (1_700_000_200, 1_700_000_100),
+        ] {
+            for raw in ["sid-1", "s-sid-1", "sid", "5"] {
+                let scratch = tree_with_record("5");
+                add_record(&scratch, "5", pane_ts);
+                add_record(&scratch, "s-sid-1", headless_ts);
+                let (output, started) = prompted(&scratch, raw);
+                assert!(pane_refusal(&output, raw), "{raw} {pane_ts}: {output:?}");
+                assert!(!started, "{raw} {pane_ts}");
+            }
+        }
     }
 
     #[test]
