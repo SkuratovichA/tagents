@@ -259,6 +259,11 @@ check_model_effort() {  # <model> <effort>
   esac
 }
 
+# A brief a launch may carry: a readable file, refused on standard error and as a notice the way `tagents spawn` always has.
+check_brief() {  # <file>
+  [ -f "$1" ] && [ -r "$1" ] || { project_refuse "tagents: --brief \"$1\" is not a readable file"; return 1; }
+}
+
 # `tagents --new [--detach] [--brief FILE] [--model ALIAS] [--effort LEVEL] [DIR] [PROFILE]`: the options come in any order, as `--opt value` or `--opt=value`, and the rest are DIR and PROFILE. A brief is read where it is (not copied) and the new chat is told to read it, as `tagents spawn` tells its chat.
 new_cmd() {
   local brief="" have_brief="" model="" effort="" pos=() opt abs
@@ -276,8 +281,8 @@ new_cmd() {
     shift
   done
   if [ -n "$have_brief" ]; then
-    [ -f "$brief" ] && [ -r "$brief" ] || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
-    abs=$(abs_dir "$(dirname -- "$brief")") || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
+    check_brief "$brief" || return 1
+    abs=$(abs_dir "$(dirname -- "$brief")") || return 1
     LAUNCH_PROMPT="Read your brief at ${abs%/}/${brief##*/} and carry it out."
   fi
   check_model_effort "$model" "$effort" || return 1
@@ -310,7 +315,7 @@ new_agent() {  # <dir> [profile] [session] [exact]
     fi
     # The dialog runs in a popup, a process of its own, which would lose them.
     if [ -n "$LAUNCH_PROMPT$LAUNCH_MODEL$LAUNCH_EFFORT" ]; then
-      echo "tagents: the config asks which account $root runs on, and a launch with --brief, --model or --effort opens no dialog; name one of: $(cfg_children claude.profiles | paste -sd' ' -)" >&2
+      project_refuse "tagents: the config asks which account $root runs on, and a launch with --brief, --model or --effort opens no dialog; name one of: $(cfg_children claude.profiles | paste -sd' ' -)"
       return 2
     fi
     prompt "$(ask_height)" --ask-profile new "$root" "$sess" && return 0

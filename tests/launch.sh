@@ -673,6 +673,23 @@ f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; 
 hasnt "N1 a start with none of the three has no prompt" "Read your brief" "$(field ARGS "$f")"
 ok "N1 ...and its command line is the old one" "--dangerously-skip-permissions" "$(field ARGS "$f")"
 
+# A brief whose name holds a space, quotes, a dollar and a backtick reaches the command whole.
+clear_out
+WB="$ROOT/we ird'\"\$\`.md"; printf 'x\n' >"$WB"
+run --new --detach --brief "$WB" "$PERS" personal >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "N1 a brief with an odd name: exit 0" 0 "$rc"
+has "N1 ...is told with its name intact" "Read your brief at $(cd -P "$ROOT" && pwd)/we ird'\"\$\`.md and carry it out." "$(field ARGS "$f")"
+
+# --detach after the positionals counts too: the window is made and not selected.
+clear_out
+nline=$(run --new "$PERS" personal --detach 2>/dev/null); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+pane="%${f##*/}"; pane=${pane%.out}
+ok "N1 --detach after the positionals: exit 0" 0 "$rc"
+ok "N1 ...prints the pane line" "$pane	$(tm display -p -t "$pane" '#{session_name}:#{window_index}' 2>/dev/null)" "$nline"
+ok "N1 ...and its window is not selected" 0 "$(tm display -p -t "$pane" '#{window_active}' 2>/dev/null)"
+
 new_refused() {  # <name> <exit code> <word on stderr> <--new arguments…>
   local nm=$1 want=$2 word=$3 w rc
   shift 3
@@ -693,8 +710,9 @@ new_refused "an effort that is none" 1 "\"turbo\" is not an effort" --detach --e
 # No rule matches $NOR: the dialog would run in a popup that loses the options, so a launch that carries one is refused, with or without --detach.
 ok "N1 the rules ask for this directory" ask "$(run --profile-for "$NOR" 2>/dev/null)"
 new_refused "rules that ask, and a brief" 2 "--brief, --model or --effort opens no dialog" --brief "$NB" "$NOR"
-new_refused "rules that ask, and a model" 2 "personal work" --detach --model opus "$NOR"
-new_refused "rules that ask, and an effort" 2 "opens no dialog" --effort max "$NOR"
+new_refused "rules that ask, and a model" 2 "--brief, --model or --effort opens no dialog" --model opus "$NOR"
+new_refused "rules that ask, and an effort" 2 "--brief, --model or --effort opens no dialog" --effort max "$NOR"
+new_refused "a profile that is ask, and a brief" 2 "--brief, --model or --effort opens no dialog" --brief "$NB" "$PERS" ask
 
 # ---------------------------------------------------------------------------
 t "P1. project new: a session, a main chat in exactly the directory, a record"

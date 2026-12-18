@@ -32,7 +32,7 @@ project_of_session() {  # <session>
   S=$1 LC_ALL=C awk -F"$TAB" 'BEGIN { s = ENVIRON["S"] } $3 == s { print $1; exit }' "$PROJECTS"
 }
 
-# Why a project was not made: on standard error for a program, on the status line for a person.
+# Why a project was not made, or a launch of `--new` with options was refused: on standard error for a program, on the status line for a person.
 project_refuse() {  # <message>
   echo "$1" >&2
   notice "$1"
@@ -520,7 +520,7 @@ project_spawn() {
   while [ "${title% }" != "$title" ]; do title=${title% }; done
   title=${title:0:80}
   [ -n "$title" ] || { project_refuse "tagents: --title is empty"; return 1; }
-  [ -f "$brief" ] && [ -r "$brief" ] || { project_refuse "tagents: --brief \"$brief\" is not a readable file"; return 1; }
+  check_brief "$brief" || return 1
   abs=$(abs_dir "${dir:-$PWD}") || { project_refuse "tagents: ${dir:-$PWD} is not a directory"; return 1; }
   dir=$abs
   project=$CH_PROJECT
