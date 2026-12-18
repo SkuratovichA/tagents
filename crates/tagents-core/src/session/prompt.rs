@@ -13,7 +13,7 @@ use crate::notify::clock::{Clock, SystemClock};
 use crate::parse_args::{Grammar, Kind, Parsed};
 use crate::session::command::{self, Invocation};
 use crate::session::outcome::Outcome;
-use crate::session::read::{Setting, usage};
+use crate::session::read::{Setting, refused, usage};
 use crate::session::reference::{self, Resolved};
 use crate::session::spawn::{self, Start};
 use crate::session::turn::supervisor::Watch;
@@ -139,6 +139,10 @@ fn answer(
             return Output::line(exit::ERROR, &texts.t("badRef", &[("ref", raw_ref)]));
         }
     };
+    // A plain string resolves to a state record, and its key says whether a pane runs the session: a second process on it would write the same transcript.
+    if !js::trim(raw_ref).starts_with('{') && reference::in_pane(&reference.id) {
+        return refused(texts, "promptPaneAgent", raw_ref);
+    }
     let invocation = Invocation::of(
         &reference,
         text,
@@ -234,6 +238,10 @@ mod tests {
 
     /// The answer of a call, with what was written while it ran: stdout, then stderr.
     fn call(args: &[&str], path: &str) -> (Output, String, String) {
+        call_in("/no/such/state", args, path)
+    }
+
+    fn call_in(state_dir: &str, args: &[&str], path: &str) -> (Output, String, String) {
         let args = words(args);
         let parsed = PROMPT.parse(&args).unwrap();
         let (out, err) = (
@@ -243,7 +251,7 @@ mod tests {
         let (out_end, err_end) = (Arc::clone(&out), Arc::clone(&err));
         let output = answer(
             &parsed,
-            &setting("/no/such/state"),
+            &setting(state_dir),
             &Texts::load(Locale::En).unwrap(),
             &machine(path),
             move |text: &str| out_end.lock().unwrap().push_str(text),
@@ -257,6 +265,80 @@ mod tests {
         format!(
             r#"{{"id":"r1","claudeSessionId":null,"transcript":null,"spec":{{"kind":"claude","cwd":"{cwd}","skipPermissions":false}}}}"#
         )
+    }
+
+    /// A tree with a stub `claude` that leaves a file when it starts, and a state record `<key>.tsv` for the session `sid-1`.
+    fn tree_with_record(key: &str) -> Scratch {
+        let scratch = Scratch::new();
+        gate::write_executable(
+            &scratch.path().join("bin/claude"),
+            "#!/bin/sh\n: > \"${0%/*}/started\"\nprintf '{\"type\":\"result\",\"is_error\":false,\"result\":\"r\",\"session_id\":\"sid-1\"}\\n'\n",
+        );
+        let state = scratch.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(
+            state.join(format!("{key}.tsv")),
+            format!(
+                "1700000100\tworking\tsid-1\t{}\t\td\t\t\n",
+                scratch.path().display()
+            ),
+        )
+        .unwrap();
+        scratch
+    }
+
+    /// `session prompt <raw> go` against the tree of `tree_with_record`, and whether the stub started.
+    fn prompted(scratch: &Scratch, raw: &str) -> (Output, bool) {
+        let state = scratch.path().join("state");
+        let bin = scratch.path().join("bin");
+        let (output, _, _) = call_in(state.to_str().unwrap(), &[raw, "go"], bin.to_str().unwrap());
+        (output, bin.join("started").exists())
+    }
+
+    fn pane_refusal(output: &Output, who: &str) -> bool {
+        let texts = Texts::load(Locale::En).unwrap();
+        output.code == exit::REFUSED
+            && output.stdout.is_empty()
+            && output.stderr == format!("{}\n", texts.t("promptPaneAgent", &[("ref", who)]))
+    }
+
+    #[test]
+    fn the_key_of_a_pane_is_refused_and_nothing_is_started() {
+        let scratch = tree_with_record("5");
+        let (output, started) = prompted(&scratch, "5");
+        assert!(pane_refusal(&output, "5"), "{output:?}");
+        assert!(!started);
+    }
+
+    #[test]
+    fn the_session_id_of_a_pane_s_record_is_refused_and_nothing_is_started() {
+        let scratch = tree_with_record("5");
+        let (output, started) = prompted(&scratch, "sid-1");
+        assert!(pane_refusal(&output, "sid-1"), "{output:?}");
+        assert!(!started);
+    }
+
+    #[test]
+    fn the_plain_id_of_a_session_without_a_pane_starts_the_child() {
+        let scratch = tree_with_record("s-sid-1");
+        for raw in ["s-sid-1", "sid-1"] {
+            let (output, started) = prompted(&scratch, raw);
+            assert_eq!(output.code, exit::OK, "{raw}: {output:?}");
+            assert!(started, "{raw}");
+            std::fs::remove_file(scratch.path().join("bin/started")).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_json_reference_whose_session_a_pane_holds_starts_the_child() {
+        let scratch = tree_with_record("5");
+        let given = format!(
+            r#"{{"id":"r1","claudeSessionId":"sid-1","transcript":null,"spec":{{"kind":"claude","cwd":"{}","skipPermissions":false}}}}"#,
+            scratch.path().display()
+        );
+        let (output, started) = prompted(&scratch, &given);
+        assert_eq!(output.code, exit::OK, "{output:?}");
+        assert!(started);
     }
 
     #[test]

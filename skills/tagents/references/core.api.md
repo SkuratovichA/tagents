@@ -685,6 +685,7 @@ export const resources: {
             readonly noPrompt: "nothing to say: the prompt text is empty";
             readonly nothingToAbort: "nothing is running for {{ref}}";
             readonly abortPaneAgent: "{{ref}} runs in a tmux pane and is not stopped from here: interrupt or close it in its pane";
+            readonly promptPaneAgent: "{{ref}} runs in a tmux pane and is not prompted from here: type into its pane, or pass a reference from session open --resume once it has stopped there";
             readonly pluginNone: "no plugins configured in {{file}}";
             readonly pluginFailed: "{{name}}: {{error}}";
             readonly pluginEntry: "{{name}} → {{from}}";
@@ -729,7 +730,7 @@ export const resources: {
         };
     };
     readonly ru: {
-        readonly core: Partial<Record<"present" | "missing" | "usage" | "unknownCommand" | "needsBinary" | "needsOkb" | "missingOption" | "unknownOption" | "badRef" | "noPrompt" | "nothingToAbort" | "abortPaneAgent" | "pluginNone" | "pluginFailed" | "pluginEntry" | "pluginOffers" | "pluginAdded" | "pluginExists" | "pluginRemoved" | "pluginNotListed" | "pluginUnresolved" | "pluginBadManifest" | "pluginNoEntry" | "pluginBadName" | "pluginTargetExists" | "pluginScaffolded" | "pluginCommands" | "pluginCommandEntry" | "pluginNoCommands" | "pluginBadFlag" | "pluginNoPositionals" | "doctorNode" | "doctorStateDir" | "doctorConfig" | "doctorClaude" | "doctorNodeMissing" | "summarySessionOpen" | "summarySessionPrompt" | "summarySessionLast" | "summarySessionList" | "summarySessionAbort" | "summarySessionsRecent" | "summarySessionsSearch" | "summarySessionsShow" | "summaryPluginList" | "summaryPluginAdd" | "summaryPluginRemove" | "summaryPluginNew" | "summaryDoctor" | "summaryMcp" | "summaryNotifyRun", string>>;
+        readonly core: Partial<Record<"present" | "missing" | "usage" | "unknownCommand" | "needsBinary" | "needsOkb" | "missingOption" | "unknownOption" | "badRef" | "noPrompt" | "nothingToAbort" | "abortPaneAgent" | "promptPaneAgent" | "pluginNone" | "pluginFailed" | "pluginEntry" | "pluginOffers" | "pluginAdded" | "pluginExists" | "pluginRemoved" | "pluginNotListed" | "pluginUnresolved" | "pluginBadManifest" | "pluginNoEntry" | "pluginBadName" | "pluginTargetExists" | "pluginScaffolded" | "pluginCommands" | "pluginCommandEntry" | "pluginNoCommands" | "pluginBadFlag" | "pluginNoPositionals" | "doctorNode" | "doctorStateDir" | "doctorConfig" | "doctorClaude" | "doctorNodeMissing" | "summarySessionOpen" | "summarySessionPrompt" | "summarySessionLast" | "summarySessionList" | "summarySessionAbort" | "summarySessionsRecent" | "summarySessionsSearch" | "summarySessionsShow" | "summaryPluginList" | "summaryPluginAdd" | "summaryPluginRemove" | "summaryPluginNew" | "summaryDoctor" | "summaryMcp" | "summaryNotifyRun", string>>;
     };
 };
 

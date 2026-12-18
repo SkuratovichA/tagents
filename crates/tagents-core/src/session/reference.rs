@@ -185,6 +185,11 @@ pub fn read(text: &str) -> Read {
     }
 }
 
+/// Whether a state record's key is a pane's: a pane's key is its number and a session without a pane is keyed `s-<sid>`.
+pub fn in_pane(key: &str) -> bool {
+    !key.starts_with("s-")
+}
+
 /// `resolveRef(driver, raw)`: the JSON `session open` printed when the trimmed text starts with `{`, else the id the hook knows by its key or its session id, else the first reference whose session id starts with the text.
 pub fn resolve(raw: &str, state_dir: &str) -> Resolved {
     if js::trim(raw).starts_with('{') {

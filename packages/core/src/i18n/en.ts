@@ -34,6 +34,7 @@ export const en = {
   noPrompt: 'nothing to say: the prompt text is empty',
   nothingToAbort: 'nothing is running for {{ref}}',
   abortPaneAgent: '{{ref}} runs in a tmux pane and is not stopped from here: interrupt or close it in its pane',
+  promptPaneAgent: '{{ref}} runs in a tmux pane and is not prompted from here: type into its pane, or pass a reference from session open --resume once it has stopped there',
   pluginNone: 'no plugins configured in {{file}}',
   pluginFailed: '{{name}}: {{error}}',
   pluginEntry: '{{name}} → {{from}}',
