@@ -7,22 +7,16 @@ use rustix::process::{Pid, Signal, kill_process};
 use crate::{
     json::Value,
     messages::Texts,
-    notify::{lock::is_alive, state::read_agent_state},
+    notify::{
+        lock::is_alive,
+        state::{in_pane, read_agent_state},
+    },
     session::{
-        read::{Setting, printed, usage},
+        read::{Setting, printed, refused, usage},
         reference::{self, Resolved},
     },
-    sessions::{Output, exit},
+    sessions::Output,
 };
-
-/// The refusal of a call that stops nothing: `message` is the key of the catalogue text, said about the reference as it was typed.
-fn refused(texts: &Texts, message: &str, raw: &str) -> Output {
-    Output {
-        stdout: String::new(),
-        stderr: format!("{}\n", texts.t(message, &[("ref", raw)])),
-        code: exit::REFUSED,
-    }
-}
 
 /// `SIGKILL` to `pid`, which `is_alive` has found to be a process this user can see. `false` when the signal was not delivered.
 fn kill(pid: u32) -> bool {
@@ -49,8 +43,8 @@ pub fn abort(args: &[String], setting: &Setting, texts: &Texts) -> Output {
             row.key == reference.id
                 || reference.claude_session_id.as_deref() == Some(&row.session_id)
         });
-    // A pane's key is its number and a session without a pane is keyed `s-<sid>`: the pid belongs to the second kind.
-    if row.as_ref().is_some_and(|row| !row.key.starts_with("s-")) {
+    // The pid belongs to a session without a pane.
+    if row.as_ref().is_some_and(|row| in_pane(&row.key)) {
         return refused(texts, "abortPaneAgent", raw);
     }
     let Some(pid) = row
@@ -74,6 +68,7 @@ mod tests {
 
     use super::*;
     use crate::messages::Locale;
+    use crate::sessions::exit;
     use crate::testing::Scratch;
 
     fn args(list: &[&str]) -> Vec<String> {

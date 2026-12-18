@@ -107,7 +107,7 @@ stays worth reacting to.
                           viewport shows; tmux's own hooks run this on every window
                           switch. It takes no argument; one given by a hook an
                           earlier version installed is ignored
-  tagents --new [--detach] [DIR] [PROFILE]
+  tagents --new [--detach] [--brief FILE] [--model ALIAS] [--effort LEVEL] [DIR] [PROFILE]
                           start an agent in DIR from outside the list — a tmux
                           binding, a shell, anything. DIR defaults to $PWD and
                           the account to whatever the rules below pick.
@@ -115,7 +115,14 @@ stays worth reacting to.
                           shown or selected, and when the rules say "ask" it exits
                           2 naming the profiles instead of opening a dialog. It
                           then prints the new pane and where it is, TAB-separated,
-                          as --window does; without --detach it prints nothing
+                          as --window does; without --detach it prints nothing.
+                          --brief FILE starts the chat with the first prompt "Read
+                          your brief at <path of FILE> and carry it out." (the
+                          file is read where it is, not copied), --model and
+                          --effort start it on that model and effort level, as
+                          spawn does. Each takes its value as --opt VALUE or
+                          --opt=VALUE, and when the rules say "ask" a launch with
+                          one of them exits 2 naming the profiles, as --detach does
   tagents --window [--detach] DIR COMMAND
                           open a plain window in DIR running COMMAND, from outside
                           the list, the way --new opens an agent. COMMAND is one

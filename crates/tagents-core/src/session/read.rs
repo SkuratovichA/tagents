@@ -74,6 +74,15 @@ pub(super) fn usage(stderr: String) -> Output {
     Output::line(exit::USAGE, &stderr)
 }
 
+/// The refusal of a call that does nothing: `message` is the key of the catalogue text, said about the reference as it was typed.
+pub(super) fn refused(texts: &Texts, message: &str, raw: &str) -> Output {
+    Output {
+        stdout: String::new(),
+        stderr: format!("{}\n", texts.t(message, &[("ref", raw)])),
+        code: exit::REFUSED,
+    }
+}
+
 /// `json(value)` of `cli/exit.ts`: two-space layout and a newline.
 pub(super) fn printed(value: &Value) -> Output {
     Output::out(format!("{}\n", json::stringify(value, true)))

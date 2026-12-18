@@ -645,6 +645,76 @@ ok "...in the session that owns the physical directory" tatest-plain "$(tm displ
 tm kill-session -t '=tatest-plain:' >/dev/null 2>&1
 
 # ---------------------------------------------------------------------------
+t "N1. --new takes --brief, --model and --effort, and refuses what cannot carry them"
+# ---------------------------------------------------------------------------
+NB="$ROOT/new-brief.md"; printf 'do the thing\n' >"$NB"
+nwins() { tm list-windows -a -F x 2>/dev/null | wc -l | tr -d ' '; }
+clear_out
+nline=$(run --new --effort=high --detach --brief "$NB" --model opus "$PERS" personal 2>/dev/null); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "N1 a brief, a model and an effort in any order: exit 0" 0 "$rc"
+has "N1 the first prompt is the sentence with the absolute path" "Read your brief at $(cd -P "$ROOT" && pwd)/new-brief.md and carry it out." "$(field ARGS "$f")"
+has "N1 the model reaches the command line" "--model opus" "$(field ARGS "$f")"
+has "N1 the effort reaches the command line" "--effort high" "$(field ARGS "$f")"
+ok "N1 the account and the directory are still the ones asked for" "$HOME/.claude-personal $PERS" "$(field CFG "$f") $(field PWD "$f")"
+ok "N1 the brief is where it was and nothing was copied" "do the thing 0" "$(cat "$NB") $(ls "$STATE/briefs" 2>/dev/null | wc -l | tr -d ' ')"
+
+clear_out
+( cd "$ROOT" && run --new --detach --brief=new-brief.md --model=sonnet "$PERS" personal >/dev/null 2>&1 ); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "N1 a relative brief written with = : exit 0" 0 "$rc"
+has "N1 ...is told as an absolute path" "Read your brief at $(cd -P "$ROOT" && pwd)/new-brief.md and carry it out." "$(field ARGS "$f")"
+has "N1 ...and the model written with = reaches the command line" "--model sonnet" "$(field ARGS "$f")"
+hasnt "N1 ...with no effort given there is none" "--effort" "$(field ARGS "$f")"
+
+clear_out
+run --new --detach "$PERS" personal >/dev/null 2>&1
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+hasnt "N1 a start with none of the three has no prompt" "Read your brief" "$(field ARGS "$f")"
+ok "N1 ...and its command line is the old one" "--dangerously-skip-permissions" "$(field ARGS "$f")"
+
+# A brief whose name holds a space, quotes, a dollar and a backtick reaches the command whole.
+clear_out
+WB="$ROOT/we ird'\"\$\`.md"; printf 'x\n' >"$WB"
+run --new --detach --brief "$WB" "$PERS" personal >/dev/null 2>&1; rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+ok "N1 a brief with an odd name: exit 0" 0 "$rc"
+has "N1 ...is told with its name intact" "Read your brief at $(cd -P "$ROOT" && pwd)/we ird'\"\$\`.md and carry it out." "$(field ARGS "$f")"
+
+# --detach after the positionals counts too: the window is made and not selected.
+clear_out
+nline=$(run --new "$PERS" personal --detach 2>/dev/null); rc=$?
+f=$(waitout) || { echo "  FAIL nothing started"; fail=$((fail+1)); f=/dev/null; }
+pane="%${f##*/}"; pane=${pane%.out}
+ok "N1 --detach after the positionals: exit 0" 0 "$rc"
+ok "N1 ...prints the pane line" "$pane	$(tm display -p -t "$pane" '#{session_name}:#{window_index}' 2>/dev/null)" "$nline"
+ok "N1 ...and its window is not selected" 0 "$(tm display -p -t "$pane" '#{window_active}' 2>/dev/null)"
+
+new_refused() {  # <name> <exit code> <word on stderr> <--new arguments…>
+  local nm=$1 want=$2 word=$3 w rc
+  shift 3
+  clear_out
+  w=$(nwins)
+  run_bounded --new "$@"; rc=$?
+  ok "N1 $nm: exit $want" "$want" "$rc"
+  has "N1 $nm: the reason is on stderr" "$word" "$(cat "$BOUNDED_ERR")"
+  sleep 1
+  ok "N1 $nm: no window, nothing started" "$w 0" "$(nwins) $(ls "$OUT"/*.out 2>/dev/null | wc -l | tr -d ' ')"
+}
+new_refused "a brief that does not exist" 1 "tagents: --brief \"$ROOT/none.md\" is not a readable file" --detach --brief "$ROOT/none.md" "$PERS" personal
+new_refused "a brief that is a directory" 1 "is not a readable file" --detach --brief "$ROOT" "$PERS" personal
+new_refused "a brief with no value" 1 "tagents: --brief needs a value" --detach "$PERS" personal --brief
+new_refused "a model with a space" 1 "\"opus extra\" is not a model" --detach --model 'opus extra' "$PERS" personal
+new_refused "a model that starts with a dash" 1 "not a model" --detach --model=--evil "$PERS" personal
+new_refused "an effort that is none" 1 "\"turbo\" is not an effort" --detach --effort turbo "$PERS" personal
+# No rule matches $NOR: the dialog would run in a popup that loses the options, so a launch that carries one is refused, with or without --detach.
+ok "N1 the rules ask for this directory" ask "$(run --profile-for "$NOR" 2>/dev/null)"
+new_refused "rules that ask, and a brief" 2 "--brief, --model or --effort opens no dialog" --brief "$NB" "$NOR"
+new_refused "rules that ask, and a model" 2 "--brief, --model or --effort opens no dialog" --model opus "$NOR"
+new_refused "rules that ask, and an effort" 2 "--brief, --model or --effort opens no dialog" --effort max "$NOR"
+new_refused "a profile that is ask, and a brief" 2 "--brief, --model or --effort opens no dialog" --brief "$NB" "$PERS" ask
+
+# ---------------------------------------------------------------------------
 t "P1. project new: a session, a main chat in exactly the directory, a record"
 # ---------------------------------------------------------------------------
 PJ="$ROOT/personal/repo/packages/app"; mkdir -p "$PJ"

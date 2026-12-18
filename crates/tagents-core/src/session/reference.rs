@@ -4,7 +4,7 @@
 
 use crate::js;
 use crate::json::{self, Value};
-use crate::notify::state::{RowState, labels_by_session, read_agent_state};
+use crate::notify::state::{RowState, in_pane, labels_by_session, read_agent_state};
 
 /// `SessionSpec`: the keys of `toSpec` in the order it writes them.
 #[derive(Debug, Clone, PartialEq)]
@@ -183,6 +183,16 @@ pub fn read(text: &str) -> Read {
         Some(_) if exact.lone_key || reader.unusable => Read::Unusable,
         Some(reference) => Read::Ref(Box::new(reference)),
     }
+}
+
+/// Whether a pane holds the session `reference` was resolved to: its own record is a pane's, or another record with its session id is.
+pub fn held_by_pane(reference: &Reference, state_dir: &str) -> bool {
+    in_pane(&reference.id)
+        || reference.claude_session_id.as_deref().is_some_and(|sid| {
+            listed(state_dir, None, &[])
+                .iter()
+                .any(|r| in_pane(&r.id) && r.claude_session_id.as_deref() == Some(sid))
+        })
 }
 
 /// `resolveRef(driver, raw)`: the JSON `session open` printed when the trimmed text starts with `{`, else the id the hook knows by its key or its session id, else the first reference whose session id starts with the text.

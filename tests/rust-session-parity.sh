@@ -727,8 +727,16 @@ STUB=$ANSWER; HAS='"--append-system-prompt-file"'; sc "prompt-option-system-prom
 STUB=$ANSWER; HAS='"--dangerously-skip-permissions"'; sc "prompt-option-skip" rust 0 '"kind": "ok"' -- session prompt "$(ref_spec '' true)" go
 STUB=$ANSWER; HAS='"sid-9"'; sc "prompt-resume" rust 0 '"kind": "ok"' -- session prompt "$(ref_session sid-9)" go
 STUB=$ANSWER; HAS_NOT='"--resume"'; sc "prompt-resume-empty" rust 0 '"kind": "ok"' -- session prompt "$(ref_session '')" go
-SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-id-from-a-state-row" rust 0 '"kind": "ok"' -- session prompt sid-1 go
-SETUP="$(row 5 1700000100 working sid-12 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-12"'; sc "prompt-id-prefix-from-a-state-row" rust 0 '"kind": "ok"' -- session prompt sid-1 go
+SETUP="$(row s-sid-1 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-id-from-a-state-row" rust 0 '"kind": "ok"' -- session prompt sid-1 go
+SETUP="$(row s-sid-12 1700000100 working sid-12 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-12"'; sc "prompt-id-prefix-from-a-state-row" rust 0 '"kind": "ok"' -- session prompt sid-1 go
+SETUP="$(row s-sid-1 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-key-of-a-state-row-without-a-pane" rust 0 '"kind": "ok"' -- session prompt s-sid-1 go
+SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-reference-of-a-session-a-pane-holds" rust 0 '"kind": "ok"' -- session prompt "$(ref_session sid-1)" go
+# A plain string that names a pane's record: node starts the stub, the binary refuses (listed in "Where the two are known to differ"). STARTS=- because only node starts it; the unit tests of prompt.rs pin that the binary starts nothing.
+OWN_CODE=3 OWN_ERR='runs in a tmux pane and is not prompted from here' STARTS=-; SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-pane-key-is-refused" rust 0 '"kind": "ok"' -- session prompt 5 go
+OWN_CODE=3 OWN_ERR='runs in a tmux pane and is not prompted from here' STARTS=-; SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-session-id-of-a-pane-is-refused" rust 0 '"kind": "ok"' -- session prompt sid-1 go
+OWN_CODE=3 OWN_ERR='runs in a tmux pane and is not prompted from here' STARTS=-; SETUP="$(row 5 1700000100 working sid-12 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-12"'; sc "prompt-session-id-prefix-of-a-pane-is-refused" rust 0 '"kind": "ok"' -- session prompt sid-1 go
+OWN_CODE=3 OWN_ERR='runs in a tmux pane and is not prompted from here' STARTS=-; SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)$(row s-sid-1 1700000200 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-session-of-a-pane-with-a-second-record-is-refused" rust 0 '"kind": "ok"' -- session prompt s-sid-1 go
+LOCALE=ru; OWN_CODE=3 OWN_ERR='работает в панели tmux, и отсюда ей не написать' STARTS=-; SETUP="$(row 5 1700000100 working sid-1 "$RUN/work" "$PLAIN" d)"; STUB=$ANSWER; HAS='"sid-1"'; sc "prompt-pane-key-is-refused-ru" rust 0 '"kind": "ok"' -- session prompt 5 go
 STUB=$ANSWER; HAS='"-x go"'; sc "prompt-dash-text" rust 0 '"kind": "ok"' -- session prompt "$(ref_spec)" -- "-x go"
 STUB=$ANSWER; HAS='"-"'; sc "prompt-lone-dash-text" rust 0 '"kind": "ok"' -- session prompt "$(ref_spec)" -
 STUB=$ANSWER; HAS='"  go  "'; sc "prompt-text-keeps-its-spaces" rust 0 '"kind": "ok"' -- session prompt "$(ref_spec)" "  go  "
