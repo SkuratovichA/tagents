@@ -10,7 +10,7 @@ Every line the five verbs print that is not an outcome, an event or a JSON docum
 ## ADDED Requirements
 
 ### Requirement: The refusal of a prompt to a pane is the binary's own
-The refusal of `session prompt` for a record keyed by a pane's number SHALL be a place where the binary and the node CLI of the oracle tag differ on purpose: node starts the child, the binary prints `promptPaneAgent`, leaves stdout empty and exits 3. The parity suite SHALL state what the binary prints instead, and `docs/architecture/rust-core.md` SHALL list it.
+The refusal of `session prompt` for a session a pane's record holds SHALL be a place where the binary and the node CLI of the oracle tag differ on purpose: node starts the child, the binary prints `promptPaneAgent`, leaves stdout empty and exits 3. The parity suite SHALL state what the binary prints instead, and `docs/architecture/rust-core.md` SHALL list it.
 
 #### Scenario: Node starts the stub, the binary refuses
 - **WHEN** the parity suite runs `session prompt` with the key of a pane's record
