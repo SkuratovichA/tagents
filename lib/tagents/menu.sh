@@ -122,7 +122,28 @@ EOF2
     pos_args=(-x "$((pl + 2))" -y "$((pt + so + top + row + 1 + n / 3 + 2))")
   fi
   client=$(cockpit_client_of_pane "$lp")
-  tmux display-menu -c "$client" ${pos_args[@]+"${pos_args[@]}"} "${args[@]}" 2>/dev/null
+  # THE LIST STAYS SILENT UNDER THE MENU. tmux (3.8, 3.8a) draws over its own menu at whatever the pane below writes, fzf's loading spinner over unchanged rows too, so the refresher holds its posts until the deadline or until an item runs: see menu_held. Set before anything is drawn, and fzf is drawn over only after this has returned, so the menu is drawn from the background, once no load is in flight.
+  tmux set -g @tagents_menu_until "$(( $(date +%s) + ${TA_MENU_HOLD:-15} ))" 2>/dev/null
+  { menu_wait_list "${FZF_PORT:-}"; tmux display-menu -c "$client" ${pos_args[@]+"${pos_args[@]}"} "${args[@]}"; } </dev/null >/dev/null 2>&1 &
+}
+
+# A load posted before the click is drawn when it ends, which the hold does not stop: fzf is asked until it reads nothing, three seconds at the most. The first sleep lets the binding that runs menu_show return, so fzf has drawn what the click itself moved.
+menu_wait_list() {  # <port>
+  local k=0
+  sleep 0.2
+  [ -n "${1:-}" ] || return 0
+  while [ "$k" -lt 30 ] && [[ $(curl -s --max-time 1 "http://127.0.0.1:$1?limit=0" 2>/dev/null) == *'"reading":true'* ]]; do
+    sleep 0.1
+    k=$((k + 1))
+  done
+}
+
+# Is a menu open over the list: true until the deadline menu_show set, or until menu_act takes it away. tmux tells nobody that a menu was closed with Escape, so then it is the deadline that ends the hold.
+menu_held() {  # <now, epoch seconds>
+  local u
+  u=$(tmux show -gqv @tagents_menu_until 2>/dev/null)
+  case $u in ''|*[!0-9]*) return 1 ;; esac
+  [ "$1" -lt "$u" ]
 }
 
 # What an item runs: the verb as its key would run it, with the port of the list's fzf for the verbs that post to it. The one binding that comes after its verb, undock's reload, is posted here.
@@ -133,5 +154,8 @@ menu_act() {  # <port> <list pane> <verb> <pane> <state> <sid> <dir> <line>
   shift 3
   act "$verb" "$@"
   [ "$verb" = undock ] && post_fzf "$port" "$(list_reload)"
+  # The hold ends after the verb, not before it: a verb that asks in a popup blocks here, and the popup is drawn over by the same writes.
+  tmux set -gu @tagents_menu_until 2>/dev/null
+  signal_ev
   return 0
 }

@@ -382,6 +382,18 @@ act 4 '"$RF_TMUX" -L "$RF_S" set -g @tagents_viewport_window @10'
 go 5
 ok "the window on screen set (2) and then changed (4) each reload once, and the wakes between are quiet" "1 2 4" "$(reloads)"
 
+# A MENU OPEN OVER THE LIST HOLDS THE RELOAD (menu_held, lib/tagents/menu.sh): a due one is owed until the deadline passes or is taken away.
+newrun menu
+act 2 '"$RF_TMUX" -L "$RF_S" set -g @tagents_menu_until $(($(date +%s) + 600)); printf "%s\t%s\t%s\n" 100 working sid-m >"$RF_STATE/7.tsv"'
+act 4 '"$RF_TMUX" -L "$RF_S" set -gu @tagents_menu_until'
+go 5
+ok "nothing is posted while a menu is open, and the owed reload goes out once it closes" "1 4" "$(reloads | awk '{ print $1, $2 }')"
+newrun menu-expired
+act 2 '"$RF_TMUX" -L "$RF_S" set -g @tagents_menu_until $(($(date +%s) - 1)); printf "%s\t%s\t%s\n" 100 working sid-m >"$RF_STATE/7.tsv"'
+go 3
+ok "a deadline that has passed holds nothing" "1 2" "$(reloads)"
+tm set -gu @tagents_menu_until >/dev/null 2>&1
+
 # ---------------------------------------------------------------------------
 t "4. five refused posts in a row end the loop, and nothing else does"
 # ---------------------------------------------------------------------------
