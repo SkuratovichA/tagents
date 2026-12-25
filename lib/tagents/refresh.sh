@@ -347,7 +347,8 @@ refresher() {
       # The footer is one of fzf's own frames, not a row, so reload-sync leaves
       # it alone — it has to be pushed. On this pass and no other: the figure it
       # carries only moves when the index it is read from does.
-      [ -n "$CP_FOOTER" ] && post_fzf "$port" "change-footer($CP_FOOTER)" || :
+      # Not under an open menu (menu_held); the next slow pass posts it again.
+      [ -n "$CP_FOOTER" ] && ! menu_held "$((t0 + SECONDS))" && post_fzf "$port" "change-footer($CP_FOOTER)" || :
       # Windows named after their agents. Unthrottled here — this is already the
       # slow pass, and there is one refresher per list — while the status bar path
       # throttles itself, since it has no pass of its own.
@@ -404,7 +405,10 @@ refresher() {
     strict=""; [ "$kind" = verify ] && [ -z "$ringed" ] && strict=1
     if [ -n "$pending" ] || [ -n "$owed" ] || [ -n "$slowdue" ] || [ "$snap" != "$rsnap" ] ||
        [ "$nstate" != "$rstate" ] || refresh_changed "$mark" "$ovl" "$strict"; then
-      if [ -z "$pending" ] && [ $((SECONDS - lastpost)) -lt "$min" ]; then
+      if menu_held "$((t0 + SECONDS))"; then
+        # A menu is open over the list: owed, a refused post too, and looked at again a second on.
+        owed=1
+      elif [ -z "$pending" ] && [ $((SECONDS - lastpost)) -lt "$min" ]; then
         # A reload went out less than TA_REFRESH_MIN seconds ago: this one is owed,
         # and made by the wait above when the interval is over. Nothing is touched
         # and nothing remembered as drawn, so the next pass finds it all still due.
