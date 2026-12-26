@@ -172,6 +172,21 @@ refresher_sweep() {
   done
 }
 
+# THE LIST'S MOUSE REPORTING, PUT BACK. fzf before 0.76.0 turns it off when an execute-silent or a transform of its own runs for longer than a second, and never turns it on again (its renderer's Resume enables the modes only when the screen was cleared), so tmux drops every click before fzf sees it. The refresher asks for the flag of the list's pane in its snapshot call and writes fzf's own enable sequence to the pane's terminal when it is off.
+
+# The pane on the terminal of the list's fzf, as "<pane id> <tty>"; nothing when that process is in no pane.
+list_pane_of() {  # <fzf pid>
+  local tty
+  tty=$(ps -o tty= -p "$1" 2>/dev/null); tty=${tty%% *}
+  case $tty in ''|'?'*) return 0 ;; esac
+  tmux list-panes -a -F '#{pane_id} #{pane_tty}' 2>/dev/null | awk -v t="/dev/$tty" '$2 == t { print; exit }'
+}
+
+list_mouse_on() {  # <tty> — nothing when it cannot be written
+  [ -w "$1" ] || return 0
+  { printf '\033[?1000h\033[?1002h\033[?1006h' >"$1"; } 2>/dev/null || :
+}
+
 refresher() {
   local port=${TA_PORT:-} dp fails=0 fl pub=""
   local snap="" rsnap="" ssnap="" pending=1 due body mark cfgmark ovl
@@ -179,6 +194,7 @@ refresher() {
   local cfgseen="" ovlseen="" cfgnow ovlnow nstate rstate="" sf
   local idle slow lastslow evq nap waiter="" outstanding="" seen="" gen ringed kind rc line
   local vtty lpid="" wt slowdue again="" strict claimed="" snap2 min lastpost owed=""
+  local mpane="" mtty="" mouse mq=()
   [ -z "$port" ] && return 0
   idle=${TA_REFRESH_IDLE:-60}; slow=${TA_REFRESH_SLOW:-10}; min=${TA_REFRESH_MIN:-2}
   case $idle in ''|*[!0-9]*|0) idle=60 ;; esac
@@ -252,6 +268,11 @@ refresher() {
     [ -n "${TMUX_PANE:-}" ] && lpid=$(tmux show -pv -t "$TMUX_PANE" @tagents_list 2>/dev/null) ;;
   esac
   case $lpid in *[!0-9]*) lpid="" ;; esac
+  # A popup list is in no pane, so it has no flag to watch.
+  if [ -n "$lpid" ] && [ "${TA_MODE:-}" != popup ]; then
+    read -r mpane mtty <<<"$(list_pane_of "$lpid")"
+    [ -z "$mpane" ] || mq=(';' display -p -t "$mpane" 'm#{mouse_any_flag}')
+  fi
   migrate_seats
   install_event_hooks
   # The FIFO the waiter answers through (evq), and one nobody ever writes to (nap),
@@ -367,7 +388,12 @@ refresher() {
     # command substitution would eat an empty one), and it stays OUT of the snapshot
     # the passes compare, or every ring would look like a change. What the wait asks
     # for is this number, so a ring from here on is not slept through (see above).
-    snap=$(tmux list-panes -a -F "$REFRESH_SNAP_FMT" \; display -p 'g#{@tagents_evgen}:#{@tagents_viewport_tty}' 2>/dev/null)
+    snap=$(tmux list-panes -a -F "$REFRESH_SNAP_FMT" \; display -p 'g#{@tagents_evgen}:#{@tagents_viewport_tty}' ${mq[@]+"${mq[@]}"} 2>/dev/null)
+    # The list pane's mouse flag, the last line when there is a pane to ask; it stays out of the snapshot too.
+    mouse=""
+    case ${snap##*$'\n'} in m*) mouse=${snap##*$'\n'}; mouse=${mouse#m}; snap=${snap%$'\n'*} ;; esac
+    # Not under an open menu, which tmux draws over at any write of the pane.
+    [ "$mouse" != 0 ] || menu_held "$((t0 + SECONDS))" || list_mouse_on "$mtty"
     gen=${snap##*$'\n'}; vtty=""
     case $gen in
       g*) gen=${gen#g}; case $gen in *:*) vtty=${gen#*:}; gen=${gen%%:*} ;; esac
