@@ -1024,5 +1024,44 @@ ok "...no key table is left" "" "$(tm list-keys -T tagents-cockpit 2>/dev/null)"
 ok "...and the session tagents is gone" 0 "$(tm has-session -t '=tagents:' 2>/dev/null && echo 1 || echo 0)"
 tm set -p -t "$DP" @tagents_list "$$"
 
+# ---------------------------------------------------------------------------
+t "26. the list's mouse reporting is turned back on when fzf lost it"
+# ---------------------------------------------------------------------------
+# The list here is a process in a pane of its own that asks for the mouse the way fzf does, and the drop is the same three modes reset on its terminal.
+mouse_list() {  # -> LISTPID, LP (its pane), LTTY
+  LP=$(tm new-window -d -P -F '#{pane_id}' "printf '\\033[?1000h\\033[?1002h\\033[?1006h'; exec sleep 600")
+  /bin/sleep 0.3
+  kill "$LISTPID" 2>/dev/null
+  LISTPID=$(tm display -p -t "$LP" '#{pane_pid}'); LTTY=$(tm display -p -t "$LP" '#{pane_tty}')
+}
+mflag() { tm display -p -t "$LP" '#{mouse_any_flag}:#{mouse_button_flag}:#{mouse_sgr_flag}' 2>/dev/null; }
+drop_mouse() { printf '\033[?1000l\033[?1002l\033[?1006l' >"$LTTY"; /bin/sleep 0.3; }
+
+newrun mouse; mouse_list
+start_ref
+drop_mouse
+ok "the drop is seen by tmux" 0:0:0 "$(mflag)"
+wake 2
+ok "...and the next wake turns the list's mouse reporting back on" 1:1:1 "$(mflag)"
+: >"$D/pane.out"; tm pipe-pane -t "$LP" "cat >>'$D/pane.out'"
+wake 3
+ok "a pass that finds it on writes nothing to the list's terminal" 0 "$(wc -c <"$D/pane.out" | tr -d ' ')"
+tm pipe-pane -t "$LP"
+tm set -g @tagents_menu_until "$(($(date +%s) + 600))"
+drop_mouse; wake 4
+ok "under an open menu nothing is written" 0:0:0 "$(mflag)"
+tm set -gu @tagents_menu_until
+wake 5
+ok "...and it comes back once the menu is gone" 1:1:1 "$(mflag)"
+stop_ref 0
+
+newrun mousepopup; mouse_list
+export TA_MODE=popup
+start_ref
+drop_mouse; wake 2
+ok "a popup list's refresher leaves the mouse alone" 0:0:0 "$(mflag)"
+stop_ref 0
+unset TA_MODE
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

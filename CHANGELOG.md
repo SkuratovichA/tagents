@@ -49,6 +49,7 @@ A version here is a release of `tagents-core`: the tag `v<version>`, where the v
 
 ### Fixed
 
+- A right-click and every other click keep working in the dashboard's list: fzf before 0.76.0 turns mouse reporting off when one of its own commands runs for over a second and never turns it on again, so the refresher turns it back on at its next pass.
 - The right-click menu of the list stays whole: tmux 3.8 and 3.8a draw over a menu at whatever the pane under it writes, so while it is open the refresher posts nothing and the menu is drawn after a load in flight has ended; the list catches up when an item has run, or 15 seconds after the menu opened ([#132](https://github.com/SkuratovichA/tagents/pull/132)).
 - The notify service is restarted by launchd after a stray signal: `tagents-core notify run` now exits 143 when SIGTERM, SIGINT or SIGHUP stops it, where it exited 0 and the LaunchAgent (`KeepAlive { SuccessfulExit: false }`) never restarted it, so one stray SIGTERM left desktop notices dead with no sign but "loaded, not running". A service that deliberately does not run (another service holds the lock, backend `none`, an unsupported OS) still exits 0 and is not restarted, and `tagents notify uninstall` still stops it for good.
 - The `okb` plugin passes `claude plugin validate --strict` again: its launcher moved out of its `bin` folder into `scripts`, because the validator refuses a plugin with files in `bin`.
